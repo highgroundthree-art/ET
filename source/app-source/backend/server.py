@@ -22,9 +22,9 @@ from starlette.middleware.cors import CORSMiddleware
 ROOT_DIR = Path(__file__).parent
 load_dotenv(ROOT_DIR / '.env')
 
-mongo_url = os.environ['MONGO_URL']
+mongo_url = os.environ.get('MONGO_URL') or os.environ['MONGODB_URI']
 client = AsyncIOMotorClient(mongo_url)
-db = client[os.environ['DB_NAME']]
+db = client[os.environ.get('DB_NAME', 'et')]
 # Set JWT_SECRET in the environment. If it is missing, a random secret is generated once and kept in the
 # database (see startup), never derived from a guessable value like the database name.
 JWT_SECRET = os.environ.get("JWT_SECRET") or ""
