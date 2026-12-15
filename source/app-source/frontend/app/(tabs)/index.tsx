@@ -9,7 +9,7 @@ import { usesNativeTabs } from "@/src/navigation";
 import { useTheme } from "@/src/theme";
 import { Button, Card, Empty, Field, Ionicons, Sheet, font, space, useStyles } from "@/src/ui";
 
-const STARTERS = ["Why does a longer wire drop more voltage?", "Series vs. parallel loads", "Sizing a breaker", "What grounding actually does"];
+const STARTERS = ["Why does a longer wire drop more voltage?", "Series vs. parallel loads", "Sizing a breaker", "What grounding actually does", "Battle of Midway"];
 
 export default function TutorHome() {
   const s = useStyles();

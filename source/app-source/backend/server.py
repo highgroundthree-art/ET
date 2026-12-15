@@ -19,6 +19,8 @@ from pydantic import BaseModel, EmailStr, Field
 from pymongo import ASCENDING, DESCENDING, IndexModel
 from starlette.middleware.cors import CORSMiddleware
 
+from lessons import LESSONS, lesson_for_topic, lesson_system_addendum, public_lesson
+
 ROOT_DIR = Path(__file__).parent
 load_dotenv(ROOT_DIR / '.env')
 
@@ -275,12 +277,19 @@ async def create_session(body: SessionIn, user=Depends(require_roles("student", 
     s = {"id": str(uuid.uuid4()), "user_id": user["id"], "topic": body.topic.strip(), "status": "active",
          "steps": 0, "reflection": None, "created_at": iso(), "updated_at": iso()}
     await db.sessions.insert_one(s)
-    greeting = (f"Pull up a stool. So we're working on \"{s['topic']}\" today. Before I say a single thing, "
-                "tell me in your own words what you already think is going on. Messy answers are welcome; that's what workbenches are for.")
+    lesson = lesson_for_topic(s["topic"])
+    greeting = lesson["greeting"] if lesson else (
+        f"Pull up a stool. So we're working on \"{s['topic']}\" today. Before I say a single thing, "
+        "tell me in your own words what you already think is going on. Messy answers are welcome; that's what workbenches are for.")
     await db.tutor_messages.insert_one({"id": str(uuid.uuid4()), "session_id": s["id"], "role": "assistant",
                                         "content": greeting, "confidence": None, "created_at": iso()})
     s.pop("_id", None)
     return s
+
+
+@api.get("/lessons")
+async def list_lessons(user=Depends(current_user)):
+    return [public_lesson(x) for x in LESSONS]
 
 
 @api.get("/sessions")
@@ -346,12 +355,14 @@ async def tutor_message(sid: str, body: TutorMsgIn, user=Depends(current_user)):
         await db.confidence_ratings.insert_one({"id": str(uuid.uuid4()), "user_id": user["id"], "session_id": sid,
                                                 "rating": body.confidence, "created_at": iso()})
     messages = to_claude_messages(history, prompt)
+    lesson = lesson_for_topic(s["topic"])
+    system = SYSTEM_PROMPT + (lesson_system_addendum(lesson) if lesson else "")
 
     async def events():
         reply = []
         try:
             async with anthropic_client().beta.messages.stream(
-                model=TUTOR_MODEL, max_tokens=4000, system=SYSTEM_PROMPT, messages=messages,
+                model=TUTOR_MODEL, max_tokens=4000, system=system, messages=messages,
                 output_config={"effort": "low"},
                 betas=["server-side-fallback-2026-07-01"], fallbacks="default",
             ) as stream:
