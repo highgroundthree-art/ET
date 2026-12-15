@@ -29,11 +29,12 @@ The package does include:
 
 ## Start here
 
-1. Read `MISSING_ITEMS.md`.
-2. Read `docs/PRODUCT_DECISIONS.md` before changing ET's behavior.
-3. Follow `setup/EMERGENT_EXPORT_AND_GITHUB.md` to obtain the actual application source.
-4. Follow `docs/DEPLOYMENT_AND_CLASSROOM_PILOT.md` before classroom use.
-5. Use `FILE_MANIFEST.md` to confirm package contents.
+1. Read `ET_MASTER_FOUNDATION_AND_RECOVERY_BLUEPRINT.md`. It is the canonical source of truth.
+2. Read `MISSING_ITEMS.md`.
+3. Read `docs/PRODUCT_DECISIONS.md` before changing ET's behavior.
+4. Follow `setup/EMERGENT_EXPORT_AND_GITHUB.md` to obtain the actual application source.
+5. Follow `docs/DEPLOYMENT_AND_CLASSROOM_PILOT.md` before classroom use.
+6. Use `FILE_MANIFEST.md` to confirm package contents.
 
 ## Security statement
 

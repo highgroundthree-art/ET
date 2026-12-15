@@ -3,6 +3,7 @@
 ## Package root
 
 - `README.md` — Package purpose, status, and starting instructions.
+- `ET_MASTER_FOUNDATION_AND_RECOVERY_BLUEPRINT.md` — Canonical founder intent, product rules, design and restart blueprint.
 - `FILE_MANIFEST.md` — Complete inventory of packaged files.
 - `MISSING_ITEMS.md` — Components that were unavailable and could not be included.
 - `SECURITY_EXCLUSIONS.md` — Sensitive information deliberately excluded.
@@ -13,6 +14,7 @@
 
 ## Documents
 
+- `docs/ET_Master_Foundation_and_Recovery_Blueprint.docx` — Word edition of the blueprint.
 - `docs/APP_BUILD_BRIEF.md` — Consolidated description of the requested ET application.
 - `docs/PRODUCT_DECISIONS.md` — Non-negotiable product and instructional decisions.
 - `docs/DEPLOYMENT_AND_CLASSROOM_PILOT.md` — Laptop access, publishing, and classroom rollout.
