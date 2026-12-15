@@ -72,22 +72,46 @@ function StudentReport({ p }: { p: any }) {
 
 function StaffDashboard({ d }: { d: any }) {
   const s = useStyles();
-  const router = useRouter();
+  const { colors } = useTheme();
+  const [report, setReport] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState("");
+  const summarize = async () => {
+    setBusy(true); setErr("");
+    try { const r = await api("/admin/insights", { method: "POST" }); setReport(r.report); }
+    catch (e: any) { setErr(e.message); } finally { setBusy(false); }
+  };
   return (
     <>
       <View style={{ flexDirection: "row", flexWrap: "wrap", gap: space.md }}>
-        <Stat testID="admin-stat-students" label={`Students (${d.students_sharing} sharing)`} value={d.students_total} />
         <Stat testID="admin-stat-sessions" label={`Sessions · ${d.sessions_this_week} this week`} value={d.sessions_total} />
-        <Stat testID="admin-stat-confidence" label="Avg. confidence" value={d.avg_confidence} />
-        <Stat testID="admin-stat-bookings" label="Upcoming bookings" value={d.bookings_upcoming} />
+        <Stat testID="admin-stat-confidence" label="Avg. starting confidence" value={d.avg_confidence} />
+        <Stat testID="admin-stat-completion" label="Sessions finished" value={d.completion_rate == null ? null : `${Math.round(d.completion_rate * 100)}%`} />
+        <Stat testID="admin-stat-safety" label="Safety stops" value={d.flagged_sessions?.safety ?? 0} />
       </View>
-      <Text style={s.muted}>Aggregated reasoning metrics only. Transcripts stay private, and students who opt out are excluded.</Text>
-      {d.students.length ? d.students.map((st: any) => (
-        <Card key={st.id} testID={`admin-student-${st.id}`} style={{ gap: space.xs }} onPress={() => router.push(`/thread/${st.id}`)}>
-          <Text style={s.h3}>{st.name}</Text>
-          <Text style={s.muted}>{st.sessions} sessions · {st.steps} steps · conf {st.avg_confidence ?? "—"} · trust {st.avg_self_trust ?? "—"} · streak {st.streak}</Text>
-        </Card>
-      )) : <Empty icon="people-outline" title="No student data yet" />}
+      <Text style={s.muted}>Class-wide totals for the last {d.days} days. Students are anonymous: no names, emails or individual records.</Text>
+      {d.flagged_sessions?.possible_answer_leak ? (
+        <Text style={s.error}>{d.flagged_sessions.possible_answer_leak} replies may have given away an answer. Check the tutor prompt.</Text>
+      ) : null}
+      <Card style={{ gap: space.md }}>
+        <Text style={s.h3}>Where the class is struggling</Text>
+        <Text style={s.muted}>Topics with the lowest confidence, most back-and-forth, and fewest finished sessions come first.</Text>
+        {d.topics.length ? d.topics.slice(0, 15).map((t: any, i: number) => (
+          <View key={i} style={{ gap: 2 }} testID={`topic-row-${i}`}>
+            <Text style={[s.label, { color: i < 3 ? colors.brandPrimary : colors.onSurface }]}>{t.topic}</Text>
+            <Text style={s.muted}>
+              {t.sessions} sessions · confidence {t.avg_confidence ?? "—"} · {t.avg_steps} steps · {Math.round(t.completion_rate * 100)}% finished{t.safety_flags ? ` · ${t.safety_flags} safety` : ""}
+            </Text>
+          </View>
+        )) : <Empty icon="people-outline" title="No sessions yet" />}
+      </Card>
+      <Card style={{ gap: space.md }}>
+        <Text style={s.h3}>What to reinforce</Text>
+        <Text style={s.muted}>Mr. Ellis reads recent student wording (anonymous) and suggests what to reteach. Each tap makes one AI call.</Text>
+        <Button testID="insights-button" variant="secondary" title={report ? "Refresh suggestions" : "Suggest what to reinforce"} onPress={summarize} loading={busy} />
+        {err ? <Text style={s.error}>{err}</Text> : null}
+        {report ? <Text style={s.body} testID="insights-report">{report}</Text> : null}
+      </Card>
     </>
   );
 }

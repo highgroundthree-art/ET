@@ -1,2 +1,2 @@
-import AuthForm from "@/src/components/AuthForm";
-export default function Register() { return <AuthForm mode="register" />; }
+import JoinScreen from "@/src/components/JoinScreen";
+export default function Register() { return <JoinScreen />; }

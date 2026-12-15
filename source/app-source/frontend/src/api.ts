@@ -1,6 +1,7 @@
 import { storage } from "@/src/utils/storage";
 
-export const BACKEND = process.env.EXPO_PUBLIC_BACKEND_URL;
+// Empty means "same site as the web app" (the API is served from /api on the same address).
+export const BACKEND = process.env.EXPO_PUBLIC_BACKEND_URL ?? "";
 const TOKEN_KEY = "mrellis_token";
 let token: string | null = null;
 

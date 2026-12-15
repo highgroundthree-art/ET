@@ -6,11 +6,9 @@ import { usesNativeTabs } from "@/src/navigation";
 import { useTheme } from "@/src/theme";
 import { Button, Card, Ionicons, space, useStyles } from "@/src/ui";
 
+// Bookings, locations and the shop are hidden for the classroom pilot (screens kept for later).
 const LINKS = [
-  { href: "/bookings", icon: "calendar-outline", title: "Book instructor support", body: "Schedule a 1-hour session" },
-  { href: "/locations", icon: "location-outline", title: "Program locations", body: "Approved training sites" },
-  { href: "/shop", icon: "bag-outline", title: "Shop & plans", body: "Subscriptions and support blocks" },
-  { href: "/privacy", icon: "shield-checkmark-outline", title: "Privacy controls", body: "What's shared and saved" },
+  { href: "/privacy", icon: "shield-checkmark-outline", title: "Privacy controls", body: "What's saved, and erase your history" },
 ];
 
 export default function More() {
@@ -23,8 +21,8 @@ export default function More() {
     <View style={s.screen}>
       <ScrollView contentContainerStyle={{ padding: space.lg, paddingTop: insets.top + space.lg, paddingBottom: (usesNativeTabs ? insets.bottom : 0) + space.xl, gap: space.md }}>
         <Card style={{ gap: space.xs }} testID="profile-card">
-          <Text style={s.h2}>{user?.name}</Text>
-          <Text style={s.muted}>{user?.email}</Text>
+          <Text style={s.h2}>{user?.role === "student" ? "Anonymous student" : user?.name}</Text>
+          {user?.email ? <Text style={s.muted}>{user.email}</Text> : <Text style={s.muted}>No name or email is stored.</Text>}
           <View style={[s.pill, { marginTop: space.sm }]}><Text style={s.pillText} testID="profile-role">{user?.role}</Text></View>
         </Card>
         {LINKS.map((l) => (
@@ -36,7 +34,9 @@ export default function More() {
             </View>
           </Card>
         ))}
-        <Button testID="logout-button" variant="secondary" icon="log-out-outline" title="Sign out" onPress={async () => { await logout(); router.replace("/login"); }} />
+        {user?.role === "student"
+          ? <Button testID="staff-signin-button" variant="ghost" icon="key-outline" title="Instructor sign in" onPress={() => router.push("/login")} />
+          : <Button testID="logout-button" variant="secondary" icon="log-out-outline" title="Sign out" onPress={async () => { await logout(); router.replace("/register"); }} />}
       </ScrollView>
     </View>
   );

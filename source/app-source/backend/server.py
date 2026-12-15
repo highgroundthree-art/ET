@@ -32,7 +32,8 @@ logger = logging.getLogger(__name__)
 
 INDEXES: dict[str, list[IndexModel]] = {
     "users": [IndexModel([("id", ASCENDING)], name="id", unique=True),
-              IndexModel([("email", ASCENDING)], name="email", unique=True)],
+              IndexModel([("email", ASCENDING)], name="email_staff", unique=True,
+                         partialFilterExpression={"email": {"$type": "string"}})],
     "sessions": [IndexModel([("user_id", ASCENDING), ("updated_at", DESCENDING)], name="user_updated")],
     "tutor_messages": [IndexModel([("session_id", ASCENDING), ("created_at", ASCENDING)], name="session_time")],
     "confidence_ratings": [IndexModel([("user_id", ASCENDING), ("created_at", ASCENDING)], name="user_time")],
@@ -75,7 +76,7 @@ async def load_jwt_secret() -> None:
 
 
 def make_token(uid: str) -> str:
-    return jwt.encode({"sub": uid, "exp": now() + timedelta(days=30)}, JWT_SECRET, algorithm="HS256")
+    return jwt.encode({"sub": uid, "exp": now() + timedelta(days=180)}, JWT_SECRET, algorithm="HS256")
 
 
 def public_user(u: dict) -> dict:
@@ -83,6 +84,7 @@ def public_user(u: dict) -> dict:
 
 
 async def current_user(request: Request) -> dict:
+    await ensure_ready()
     auth = request.headers.get("authorization", "")
     if not auth.startswith("Bearer "):
         raise HTTPException(401, "Not authenticated")
@@ -113,13 +115,27 @@ async def notify(user_id: str, title: str, body: str, kind: str = "info"):
 
 
 api = APIRouter(prefix="/api")
+_ready = None
 
 
-class RegisterIn(BaseModel):
-    email: EmailStr
-    password: str = Field(min_length=8, max_length=128)
-    name: str = Field(min_length=1, max_length=80)
-    program: Optional[str] = None
+async def ensure_ready():
+    """Run one-time setup (secret, indexes, demo seed) on first request; works on servers and serverless."""
+    global _ready
+    if _ready is None:
+        async def _init():
+            await load_jwt_secret()
+            await ensure_indexes()
+            await seed()
+        _ready = asyncio.ensure_future(_init())
+    try:
+        await _ready
+    except Exception:
+        _ready = None  # retry on the next request
+        raise
+
+
+class JoinIn(BaseModel):
+    class_code: str = Field("", max_length=64)
 
 
 class LoginIn(BaseModel):
@@ -127,16 +143,29 @@ class LoginIn(BaseModel):
     password: str
 
 
-@api.post("/auth/register")
-async def register(body: RegisterIn):
-    email = body.email.lower()
-    if await db.users.find_one({"email": email}):
-        raise HTTPException(400, "An account with this email already exists")
-    u = {"id": str(uuid.uuid4()), "email": email, "name": body.name.strip(), "role": "student",
-         "program": body.program, "password_hash": hash_pw(body.password), "privacy": DEFAULT_PRIVACY,
-         "onboarded": True, "created_at": iso()}
+# Students are anonymous: opening the link creates a random account with no name, email or password, and the
+# token stays on their device. If CLASS_CODE is set, students must enter it first. Only staff sign in.
+JOINS_PER_NETWORK_PER_HOUR = int(os.environ.get("JOINS_PER_NETWORK_PER_HOUR", "80"))
+@api.post("/auth/join")
+async def join(body: JoinIn, request: Request):
+    await ensure_ready()
+    expected = os.environ.get("CLASS_CODE", "").strip()
+    fwd = request.headers.get("x-forwarded-for", "")
+    who = fwd.split(",")[0].strip() or (request.client.host if request.client else "unknown")
+    hour_ago = iso(now() - timedelta(hours=1))
+    if await db.joins.count_documents({"who": who, "at": {"$gte": hour_ago}}) >= JOINS_PER_NETWORK_PER_HOUR:
+        raise HTTPException(429, "Too many new devices from this network. Try again in an hour.")
+    since = iso(now() - timedelta(minutes=LOGIN_LOCK_MINUTES))
+    if await db.login_failures.count_documents({"email": f"join:{who}", "at": {"$gte": since}}) >= LOGIN_MAX_FAILS:
+        raise HTTPException(429, f"Too many wrong codes. Try again in {LOGIN_LOCK_MINUTES} minutes.")
+    import hmac
+    if expected and not hmac.compare_digest(body.class_code.strip().upper(), expected.upper()):
+        await db.login_failures.insert_one({"email": f"join:{who}", "at": iso()})
+        raise HTTPException(401, "That class code isn't right. Check with your instructor.")
+    u = {"id": str(uuid.uuid4()), "name": "Student", "role": "student", "anonymous": True,
+         "program": "Electrical Pre-Apprenticeship", "privacy": DEFAULT_PRIVACY, "onboarded": True, "created_at": iso()}
     await db.users.insert_one(u)
-    await notify(u["id"], "Welcome to the shop", "Mr. Ellis is ready when you are. Start a session in your own words.", "welcome")
+    await db.joins.insert_one({"who": who, "at": iso()})
     return {"token": make_token(u["id"]), "user": public_user(u)}
 
 
@@ -146,12 +175,13 @@ LOGIN_LOCK_MINUTES = 15
 
 @api.post("/auth/login")
 async def login(body: LoginIn):
+    await ensure_ready()
     email = body.email.lower()
     since = iso(now() - timedelta(minutes=LOGIN_LOCK_MINUTES))
     if await db.login_failures.count_documents({"email": email, "at": {"$gte": since}}) >= LOGIN_MAX_FAILS:
         raise HTTPException(429, f"Too many failed attempts. Try again in {LOGIN_LOCK_MINUTES} minutes.")
     u = await db.users.find_one({"email": email}, {"_id": 0})
-    if not u or not bcrypt.checkpw(body.password.encode(), u["password_hash"].encode()):
+    if not u or not u.get("password_hash") or not bcrypt.checkpw(body.password.encode(), u["password_hash"].encode()):
         await db.login_failures.insert_one({"email": email, "at": iso()})
         raise HTTPException(401, "Incorrect email or password")
     await db.login_failures.delete_many({"email": email})
@@ -210,11 +240,30 @@ SAFETY STOP (overrides everything above)
 Messages may include a note like "(confidence: 3/5)" - acknowledge the rating briefly and use it (low confidence -> slow down and find what they DO trust; high confidence -> invite them to test it)."""
 
 
-def new_chat(session_id: str, history: list[dict]):
-    from emergentintegrations.llm.chat import LlmChat
-    messages = [{"role": "system", "content": SYSTEM_PROMPT}, *history]
-    return LlmChat(api_key=os.environ["EMERGENT_LLM_KEY"], session_id=session_id,
-                   system_message=SYSTEM_PROMPT, initial_messages=messages).with_model("anthropic", "claude-sonnet-5-5")
+TUTOR_MODEL = os.environ.get("TUTOR_MODEL", "claude-sonnet-5-5")
+_anthropic = None
+
+
+def anthropic_client():
+    # Reads ANTHROPIC_API_KEY from the environment.
+    global _anthropic
+    if _anthropic is None:
+        import anthropic
+        _anthropic = anthropic.AsyncAnthropic()
+    return _anthropic
+
+
+def to_claude_messages(history: list[dict], prompt: str) -> list[dict]:
+    """Claude needs the conversation to start with a user turn and to alternate roles."""
+    msgs: list[dict] = []
+    for m in [*history, {"role": "user", "content": prompt}]:
+        if not msgs and m["role"] != "user":
+            msgs.append({"role": "user", "content": "(The student opened a new session.)"})
+        if msgs and msgs[-1]["role"] == m["role"]:
+            msgs[-1]["content"] += "\n\n" + m["content"]
+        else:
+            msgs.append({"role": m["role"], "content": m["content"]})
+    return msgs
 
 
 class SessionIn(BaseModel):
@@ -253,7 +302,8 @@ async def get_session(sid: str, user=Depends(current_user)):
     return {"session": s, "messages": msgs}
 
 
-DAILY_MESSAGE_CAP = int(os.environ.get("DAILY_MESSAGE_CAP", "150"))
+DAILY_MESSAGE_CAP = int(os.environ.get("DAILY_MESSAGE_CAP", "150"))  # per device
+GLOBAL_DAILY_MESSAGE_CAP = int(os.environ.get("GLOBAL_DAILY_MESSAGE_CAP", "3000"))  # whole app, caps AI cost
 
 # Server-side check of every tutor reply (blueprint 17.1). It cannot un-send a streamed reply, so it flags the
 # session for instructor review; the instructor overview counts flagged sessions.
@@ -277,7 +327,6 @@ class TutorMsgIn(BaseModel):
 
 @api.post("/sessions/{sid}/message")
 async def tutor_message(sid: str, body: TutorMsgIn, user=Depends(current_user)):
-    from emergentintegrations.llm.chat import StreamDone, TextDelta, UserMessage
     s = await own_session(sid, user)
     if s["status"] != "active":
         raise HTTPException(400, "This session is closed")
@@ -285,6 +334,8 @@ async def tutor_message(sid: str, body: TutorMsgIn, user=Depends(current_user)):
     sent = await db.tutor_messages.count_documents({"user_id": user["id"], "role": "user", "created_at": {"$gte": since}})
     if sent >= DAILY_MESSAGE_CAP:
         raise HTTPException(429, "You've reached today's message limit. Take a break and come back tomorrow.")
+    if await db.tutor_messages.count_documents({"role": "user", "created_at": {"$gte": since}}) >= GLOBAL_DAILY_MESSAGE_CAP:
+        raise HTTPException(429, "Mr. Ellis is resting for today. Please try again tomorrow.")
     hist = await db.tutor_messages.find({"session_id": sid}, {"_id": 0}).sort("created_at", 1).to_list(1000)
     history = [{"role": m["role"], "content": m["content"]} for m in hist]
     text = body.text.strip()
@@ -294,17 +345,22 @@ async def tutor_message(sid: str, body: TutorMsgIn, user=Depends(current_user)):
     if body.confidence:
         await db.confidence_ratings.insert_one({"id": str(uuid.uuid4()), "user_id": user["id"], "session_id": sid,
                                                 "rating": body.confidence, "created_at": iso()})
-    chat = new_chat(sid, history)
+    messages = to_claude_messages(history, prompt)
 
     async def events():
         reply = []
         try:
-            async for ev in chat.stream_message(UserMessage(text=prompt)):
-                if isinstance(ev, TextDelta):
-                    reply.append(ev.content)
-                    yield f"data: {json.dumps({'delta': ev.content})}\n\n"
-                elif isinstance(ev, StreamDone):
-                    break
+            async with anthropic_client().beta.messages.stream(
+                model=TUTOR_MODEL, max_tokens=4000, system=SYSTEM_PROMPT, messages=messages,
+                output_config={"effort": "low"},
+                betas=["server-side-fallback-2026-07-01"], fallbacks="default",
+            ) as stream:
+                async for chunk in stream.text_stream:
+                    reply.append(chunk)
+                    yield f"data: {json.dumps({'delta': chunk})}\n\n"
+                final = await stream.get_final_message()
+            if final.stop_reason == "refusal" and not reply:
+                reply.append("Let's step back from that one. What part of the electrical idea can you tell me about in your own words?")
             full = "".join(reply)
             ask_conf = "[CONFIDENCE_CHECK]" in full
             safety = "[SAFETY_FLAG]" in full
@@ -319,7 +375,7 @@ async def tutor_message(sid: str, body: TutorMsgIn, user=Depends(current_user)):
             yield f"data: {json.dumps({'done': True, 'asks_confidence': ask_conf, 'content': full})}\n\n"
         except Exception as e:
             logger.exception("tutor stream failed")
-            yield f"data: {json.dumps({'error': 'Mr. Ellis lost his train of thought. Please retry.', 'detail': str(e)[:120]})}\n\n"
+            yield f"data: {json.dumps({'error': 'Mr. Ellis lost his train of thought. Please retry.'})}\n\n"
 
     return StreamingResponse(events(), media_type="text/event-stream",
                              headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
@@ -402,7 +458,8 @@ def thread_key(a: str, b: str) -> str:
 
 @api.get("/contacts")
 async def contacts(user=Depends(current_user)):
-    q = {"role": {"$in": ["instructor", "admin"]}} if user["role"] == "student" else {"id": {"$ne": user["id"]}}
+    q = {"role": {"$in": ["instructor", "admin"]}} if user["role"] == "student" else \
+        {"id": {"$ne": user["id"]}, "anonymous": {"$ne": True}}
     users = await db.users.find(q, {"_id": 0, "password_hash": 0}).to_list(500)
     return [{"id": u["id"], "name": u["name"], "role": u["role"]} for u in users]
 
@@ -526,31 +583,87 @@ async def locations(user=Depends(current_user)):
 
 
 # ---------------- Admin / Instructor ----------------
+def topic_key(t: str) -> str:
+    return re.sub(r"[^a-z0-9 ]+", "", (t or "").lower()).strip() or "other"
+
+
 @api.get("/admin/overview")
-async def admin_overview(user=Depends(require_roles("instructor", "admin"))):
-    students = await db.users.find({"role": "student"}, {"_id": 0, "password_hash": 0}).to_list(2000)
-    rows, all_conf, sharing = [], [], 0
-    for s in students:
-        if not s.get("privacy", DEFAULT_PRIVACY).get("share_progress_with_instructor", True):
-            continue
-        sharing += 1
-        p = await progress_for(s["id"])
-        if p["avg_confidence"]:
-            all_conf.append(p["avg_confidence"])
-        rows.append({"id": s["id"], "name": s["name"], "program": s.get("program"), "sessions": p["total_sessions"],
-                     "completed": p["completed_sessions"], "steps": p["reasoning_steps"],
-                     "avg_confidence": p["avg_confidence"], "avg_self_trust": p["avg_self_trust"], "streak": p["streak_days"]})
-    week_ago = iso(now() - timedelta(days=7))
-    active_subs = await db.payment_transactions.count_documents({"subscription_status": {"$in": ["active", "trialing"]}})
+async def admin_overview(days: int = 30, user=Depends(require_roles("instructor", "admin"))):
+    """Classroom-wide totals only: no student names, IDs or transcripts."""
+    since = iso(now() - timedelta(days=max(1, min(days, 365))))
+    sessions = await db.sessions.find({"created_at": {"$gte": since}}, {"_id": 0}).to_list(5000)
+    ids = [x["id"] for x in sessions]
+    first_conf: dict[str, int] = {}
+    async for r in db.confidence_ratings.find({"session_id": {"$in": ids}}, {"_id": 0}).sort("created_at", 1):
+        first_conf.setdefault(r["session_id"], r["rating"])
+    topics: dict[str, dict] = {}
+    for x in sessions:
+        k = topic_key(x["topic"])
+        t = topics.setdefault(k, {"topic": x["topic"].strip(), "sessions": 0, "completed": 0, "steps": 0,
+                                  "conf": [], "trust": [], "safety": 0, "possible_answer_leak": 0})
+        t["sessions"] += 1
+        t["completed"] += x["status"] == "completed"
+        t["steps"] += x.get("steps", 0)
+        if x["id"] in first_conf:
+            t["conf"].append(first_conf[x["id"]])
+        if x.get("self_trust"):
+            t["trust"].append(x["self_trust"])
+        for f in x.get("flags", []):
+            if f in t:
+                t[f] += 1
+    rows = []
+    for t in topics.values():
+        avg = lambda v: round(sum(v) / len(v), 2) if v else None
+        conf, done = avg(t["conf"]), t["completed"] / t["sessions"]
+        steps = t["steps"] / t["sessions"]
+        # Higher = more struggle: low confidence, many back-and-forth steps, sessions left unfinished.
+        struggle = round((5 - (conf or 3)) * 2 + min(steps, 12) / 2 + (1 - done) * 3, 1)
+        rows.append({"topic": t["topic"], "sessions": t["sessions"], "completion_rate": round(done, 2),
+                     "avg_steps": round(steps, 1), "avg_confidence": conf, "avg_self_trust": avg(t["trust"]),
+                     "safety_flags": t["safety"], "answer_leak_flags": t["possible_answer_leak"], "struggle_score": struggle})
+    rows.sort(key=lambda r: (-r["struggle_score"], -r["sessions"]))
+    all_conf = list(first_conf.values())
     return {
-        "students_total": len(students), "students_sharing": sharing,
-        "sessions_total": await db.sessions.count_documents({}),
-        "sessions_this_week": await db.sessions.count_documents({"created_at": {"$gte": week_ago}}),
-        "bookings_upcoming": await db.bookings.count_documents({"status": "confirmed", "start": {"$gte": iso()[:19]}}),
+        "days": days, "sessions_total": len(sessions),
+        "sessions_this_week": sum(1 for x in sessions if x["created_at"] >= iso(now() - timedelta(days=7))),
+        "completion_rate": round(sum(x["status"] == "completed" for x in sessions) / len(sessions), 2) if sessions else None,
         "avg_confidence": round(sum(all_conf) / len(all_conf), 2) if all_conf else None,
-        "active_subscriptions": active_subs, "students": rows,
-        "flagged_sessions": {f: await db.sessions.count_documents({"flags": f}) for f in ("safety", "possible_answer_leak")},
+        "flagged_sessions": {f: sum(f in x.get("flags", []) for x in sessions) for f in ("safety", "possible_answer_leak")},
+        "topics": rows,
     }
+
+
+INSIGHTS_PROMPT = """You help an electrical pre-apprenticeship instructor see where the class is struggling.
+Below are anonymous excerpts from student tutoring sessions (students' own words only) grouped by topic.
+Write a short report for the instructor:
+1. The 3-5 biggest misconceptions or gaps you see, each with the topic and a short quoted example of student wording.
+2. For each, one concrete way to reinforce it in class (a demo, a question to ask, an analogy, a quick check).
+Do not try to identify any student. Keep it under 350 words. Plain text, numbered."""
+
+
+@api.post("/admin/insights")
+async def admin_insights(days: int = 14, user=Depends(require_roles("instructor", "admin"))):
+    """On-demand AI summary of where the class struggles (one AI call per click)."""
+    since = iso(now() - timedelta(days=max(1, min(days, 90))))
+    sessions = await db.sessions.find({"created_at": {"$gte": since}}, {"_id": 0, "id": 1, "topic": 1}) \
+        .sort("created_at", -1).to_list(60)
+    if not sessions:
+        return {"report": "No sessions yet in this period.", "sessions_used": 0}
+    by_topic: dict[str, list[str]] = {}
+    for x in sessions:
+        msgs = await db.tutor_messages.find({"session_id": x["id"], "role": "user"}, {"_id": 0, "content": 1}) \
+            .sort("created_at", 1).to_list(8)
+        words = " | ".join(m["content"][:300] for m in msgs)
+        if words:
+            by_topic.setdefault(x["topic"].strip(), []).append(words)
+    text = "\n\n".join(f"TOPIC: {t}\n" + "\n".join(f"- {w}" for w in ws[:8]) for t, ws in by_topic.items())[:40000]
+    msg = await anthropic_client().beta.messages.create(
+        model=TUTOR_MODEL, max_tokens=2000, system=INSIGHTS_PROMPT,
+        messages=[{"role": "user", "content": text or "(no student messages)"}],
+        output_config={"effort": "low"}, betas=["server-side-fallback-2026-07-01"], fallbacks="default")
+    report = "".join(b.text for b in msg.content if b.type == "text") if msg.stop_reason != "refusal" else \
+        "The summary could not be generated for this set of sessions."
+    return {"report": report, "sessions_used": len(sessions)}
 
 
 @api.get("/admin/users")
@@ -635,15 +748,10 @@ logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(name)s - %(level
 
 @app.on_event("startup")
 async def startup():
-    app.state.index_task = asyncio.create_task(ensure_indexes())
-    await load_jwt_secret()
-    await seed()
+    await ensure_ready()
     await payments.sync_catalog_on_startup()
 
 
 @app.on_event("shutdown")
 async def shutdown_db_client():
-    app.state.index_task.cancel()
-    with suppress(asyncio.CancelledError):
-        await app.state.index_task
     client.close()

@@ -41,5 +41,6 @@
 ## Setup
 
 - `setup/SETUP_INSTRUCTIONS.md` — Known setup and verification steps.
+- `setup/DEPLOY_VERCEL.md` — How to put ET online as one shareable link (Vercel, MongoDB Atlas, Claude API key).
 - `setup/EMERGENT_EXPORT_AND_GITHUB.md` — Procedure for completing the technical export and GitHub transfer.
 

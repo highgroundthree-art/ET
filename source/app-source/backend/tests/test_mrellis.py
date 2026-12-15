@@ -34,13 +34,11 @@ def test_login_wrong_password():
     r = requests.post(f"{API}/auth/login", json={"email": STUD["email"], "password": "wrong"}, timeout=15)
     assert r.status_code == 401
 
-def test_register_and_me():
-    email = f"TEST_{uuid.uuid4().hex[:8]}@mrellis.app"
-    r = requests.post(f"{API}/auth/register", json={"email": email, "password": "Pass1234-test", "name": "TEST U"}, timeout=15)
+def test_anonymous_join_and_me():
+    r = requests.post(f"{API}/auth/join", json={"class_code": os.environ.get("CLASS_CODE", "")}, timeout=15)
     assert r.status_code == 200, r.text
-    tok = r.json()["token"]
-    me = requests.get(f"{API}/auth/me", headers=H(tok), timeout=10).json()
-    assert me["email"] == email and me["role"] == "student"
+    me = requests.get(f"{API}/auth/me", headers=H(r.json()["token"]), timeout=10).json()
+    assert me["role"] == "student" and not me.get("email")
 
 def test_me_requires_auth():
     assert requests.get(f"{API}/auth/me", timeout=10).status_code == 401
@@ -90,23 +88,6 @@ def test_session_lifecycle(tokens):
     # progress
     p = requests.get(f"{API}/progress", headers=H(tok), timeout=15).json()
     assert p["total_sessions"] >= 1
-
-
-# ---- privacy ----
-def test_privacy_and_overview_filter(tokens):
-    tok = tokens["stud"]
-    r = requests.put(f"{API}/me/privacy",
-                     json={"share_progress_with_instructor": False, "save_transcripts": True, "allow_messages": True},
-                     headers=H(tok), timeout=10)
-    assert r.status_code == 200
-    ov = requests.get(f"{API}/admin/overview", headers=H(tokens["instr"]), timeout=15).json()
-    stud_email = STUD["email"]
-    # seeded student should be filtered
-    assert not any(row.get("name") == "Jordan Student" for row in ov["students"]) or ov["students_sharing"] < ov["students_total"]
-    # restore
-    requests.put(f"{API}/me/privacy",
-                 json={"share_progress_with_instructor": True, "save_transcripts": True, "allow_messages": True},
-                 headers=H(tok), timeout=10)
 
 
 # ---- notifications ----

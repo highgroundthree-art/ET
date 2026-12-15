@@ -43,7 +43,7 @@ export default function Onboarding() {
           onPress={() => (i < STEPS.length - 1 ? setI(i + 1) : finish())} />
         <Text testID="onboarding-signin-link" style={[s.skip, { textAlign: "center", fontSize: font.base }]}
           onPress={async () => { await storage.setItem("mrellis_onboarded", true); router.replace("/login"); }}>
-          I already have an account
+          Instructor sign in
         </Text>
       </View>
     </View>

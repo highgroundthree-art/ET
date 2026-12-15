@@ -10,5 +10,5 @@ export default function Index() {
   useEffect(() => { storage.getItem("mrellis_onboarded", false).then((v) => setSeen(!!v)); }, []);
   if (loading || seen === null) return <Loading />;
   if (user) return <Redirect href="/(tabs)" />;
-  return <Redirect href={seen ? "/login" : "/onboarding"} />;
+  return <Redirect href={seen ? "/register" : "/onboarding"} />;
 }
