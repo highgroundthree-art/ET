@@ -36,13 +36,15 @@ export default function SessionScreen() {
   const atBottom = useRef(true);
   const replyToReveal = useRef<string | null>(null);
   const [showLatest, setShowLatest] = useState(false);
+  // Only the student's own scrolling can bring up the "Latest" button; our own scroll to a new reply never does.
+  const userScrolled = useRef(false);
   const onScroll = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
     const { contentOffset, contentSize, layoutMeasurement } = e.nativeEvent;
     const near = contentSize.height - (contentOffset.y + layoutMeasurement.height) < 48;
     atBottom.current = near;
-    if (near && showLatest) setShowLatest(false);
+    if (near) { userScrolled.current = false; if (showLatest) setShowLatest(false); }
   };
-  const toLatest = () => { atBottom.current = true; setShowLatest(false); list.current?.scrollToEnd({ animated: true }); };
+  const toLatest = () => { atBottom.current = true; userScrolled.current = false; setShowLatest(false); list.current?.scrollToEnd({ animated: true }); };
   const [session, setSession] = useState<any>(null);
   const [msgs, setMsgs] = useState<Msg[]>([]);
   const [text, setText] = useState("");
@@ -69,7 +71,7 @@ export default function SessionScreen() {
     setErr(""); setStreaming(true); setLastSend({ text: body, confidence });
     const replyId = `a-${Date.now()}`;
     replyToReveal.current = replyId;
-    atBottom.current = true;
+    atBottom.current = true; userScrolled.current = false; setShowLatest(false);
     setMsgs((m) => [...m, { id: `u-${Date.now()}`, role: "user", content: body, confidence }, { id: replyId, role: "assistant", content: "" }]);
     setText("");
     streamPost(`/sessions/${id}/message`, { text: body, confidence }, {
@@ -112,6 +114,7 @@ export default function SessionScreen() {
           data={msgs}
           keyExtractor={(m) => m.id}
           onScroll={onScroll}
+          onScrollBeginDrag={() => { userScrolled.current = true; }}
           scrollEventThrottle={100}
           onContentSizeChange={() => {
             const rid = replyToReveal.current;
@@ -126,7 +129,7 @@ export default function SessionScreen() {
               }
             }
             if (atBottom.current) list.current?.scrollToEnd({ animated: false });
-            else if (!atBottom.current) setShowLatest(true);
+            else if (userScrolled.current) setShowLatest(true);
           }}
           onScrollToIndexFailed={({ index }) => setTimeout(() => list.current?.scrollToIndex({ index, viewPosition: 0, animated: true }), 120)}
           contentContainerStyle={{ padding: space.lg, gap: space.md }}
@@ -161,7 +164,7 @@ export default function SessionScreen() {
         />
         {showLatest && (
           <Pressable testID="return-to-latest-button" onPress={toLatest} style={c.latest} accessibilityRole="button">
-            <Text style={c.latestText}>Return to Latest Message</Text>
+            <Text style={c.latestText}>↓ Latest</Text>
           </Pressable>
         )}
         {closed ? (
@@ -241,8 +244,10 @@ const useChatStyles = makeStyles((co) => ({
   segActive: { backgroundColor: co.brandPrimary, borderColor: co.brandPrimary },
   segNum: { fontSize: font.xl, fontWeight: "700", color: co.onSurface },
   closed: { padding: space.lg, gap: space.sm, borderTopWidth: 1, borderTopColor: co.divider, backgroundColor: co.surfaceSecondary },
-  latest: { alignSelf: "center", marginBottom: space.sm, paddingHorizontal: space.md, paddingVertical: space.sm, borderRadius: radius.md, backgroundColor: co.surfaceInverse },
-  latestText: { color: co.onSurfaceInverse, fontWeight: "600" },
+  // Small pill at the right edge, below the messages, so it never covers a question.
+  latest: { alignSelf: "flex-end", marginRight: space.md, marginBottom: space.xs, paddingHorizontal: 12, paddingVertical: 4, borderRadius: 999,
+    borderWidth: 1, borderColor: co.border, backgroundColor: co.surfaceSecondary },
+  latestText: { color: co.muted, fontSize: 13, fontWeight: "600" },
   errBox: { gap: space.sm, padding: space.md, borderRadius: radius.md, backgroundColor: co.surfaceTertiary },
   wrapBtn: { paddingHorizontal: space.md, height: 36, borderRadius: radius.pill, backgroundColor: co.brandTertiary, justifyContent: "center" },
   wrapText: { color: co.onBrandTertiary, fontWeight: "600", fontSize: font.base },
