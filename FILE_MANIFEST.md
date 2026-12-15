@@ -36,7 +36,7 @@
 ## Source
 
 - `source/supporting-tools/build_et_identifiers.py` — Python source used to generate the Word identifier sheet.
-- `source/app-source/README_MISSING.md` — Explicit placeholder for the unavailable Emergent application source.
+- `source/app-source/` — The ET app copied from the Emergent project "Ellis Circuit": `backend/` (FastAPI, MongoDB, tutor prompt in `server.py`), `frontend/` (Expo / React Native), and `backend/.env.example` (variable names only).
 
 ## Setup
 

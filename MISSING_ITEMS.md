@@ -1,5 +1,7 @@
 # Missing Items
 
+**Update (December 15, 2026):** The app source (backend, frontend, tests) was copied from the Emergent project "Ellis Circuit" into `source/app-source/`. Still missing: the database export, deployment settings, environment values (see `source/app-source/backend/.env.example` for names only), and the `.md` notes inside Emergent (README, TEMPLATE, test_result).
+
 The following components could not be included because they are stored inside the Emergent project and were never exported or made available in this workspace:
 
 1. Frontend application source code.
