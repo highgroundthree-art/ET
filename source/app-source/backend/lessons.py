@@ -27,6 +27,7 @@ MIDWAY = {
         "Wave after wave of American torpedo planes was shot down and none of their torpedoes hit. Were those attacks a failure? What did they change for the planes that came after?",
         "Luck and timing show up all over this battle. Where would you draw the line between luck and good decisions?",
         "Many historians call Midway a turning point of the Pacific war. What would have to be true for one battle to be a turning point?",
+        "Where did electricity and electrical equipment play a part in this battle: in finding the enemy, talking to your own side, breaking codes, or keeping a ship alive? Which one would you call the most important, and why?",
         "If you had been on Admiral Nagumo's carrier, what information would you have wanted before deciding how to arm your planes?",
     ],
     # Guiding moves for the tutor. These are questions and nudges, never answers.
@@ -37,6 +38,7 @@ MIDWAY = {
         "Ask the student to look at a decision from both commanders' point of view before judging it.",
         "When a student gives a cause, ask what else had to be true for that cause to matter.",
         "Separate 'what happened' from 'why it happened' from 'why it mattered', one at a time.",
+        "On the electricity question, connect to what the student knows from the trades: ask what a system needs to keep working (a power source, a signal path, a backup) and where it could fail, and let them find the examples in the battle.",
         "Invite the student to compare a moment in the battle to something in their own life: a test, a game, a team, a job.",
         "Before a student commits to a big claim (such as 'this won the war'), ask for a confidence rating, then ask what evidence would change their mind.",
     ],
@@ -52,6 +54,14 @@ MIDWAY = {
         "then hit and sank the carriers Akagi, Kaga and Soryu within minutes, while Japanese decks were crowded with fueled "
         "and armed planes being re-armed. Hiryu struck back and crippled Yorktown, then was sunk later that day. Yorktown was "
         "later sunk by a submarine. Japan lost four fleet carriers and many experienced aircrew; the U.S. lost one carrier. "
+        "Electrical side (for the electricity question; this is a trades class): U.S. carriers and Midway itself had early radar, and "
+        "Midway's radar spotted the incoming Japanese strike on the morning of June 4, giving time to launch planes. Everything "
+        "depended on radio: the Japanese intercepts the codebreakers read, U.S. ship-to-plane and fleet radio, and radio silence as "
+        "a tactic. The fake 'water shortage' message was sent from Pearl Harbor to Midway by undersea cable, so the enemy couldn't "
+        "hear the order, and then broadcast from Midway in plain radio. The codebreakers used IBM punched-card tabulating machines "
+        "to sort intercepted code groups. Ships ran on electrical power for radar, radio, lighting, pumps, elevators and gun "
+        "controls; when bombs knocked out Yorktown's boilers she lost power and went dead in the water until crews restored it. "
+        "Good student angles: power, signals and backups (what happens when one system fails), without you naming them. "
         "Historians debate how much was luck, codebreaking, or decisions, which makes it good material for reasoning."
     ),
 }
