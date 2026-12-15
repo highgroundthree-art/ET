@@ -9,6 +9,19 @@ import { makeStyles, useTheme } from "@/src/theme";
 import { Button, Field, Header, Ionicons, Loading, Sheet, font, radius, space, useStyles } from "@/src/ui";
 
 const LABELS = ["", "Guessing", "Leaning", "Unsure", "Fairly sure", "Certain"];
+
+// Split a tutor reply into feedback and the one question, so students can see where the question starts.
+// Replies mark the question with a [QUESTION] line; older replies fall back to the last sentence ending in "?".
+export function splitReply(raw: string): [string, string] {
+  const t = raw.replace(/\[QUESTI?O?N?\]?$/, "").trim();
+  const parts = t.split(/\n?\s*\[QUESTION\]\s*\n?/);
+  if (parts.length > 1) return [parts[0].trim(), parts.slice(1).join(" ").trim()];
+  const i = t.lastIndexOf("?");
+  if (i < 0) return [t, ""];
+  const head = t.slice(0, i + 1);
+  const k = Math.max(head.lastIndexOf(". "), head.lastIndexOf("! "), head.lastIndexOf("\n"));
+  return k < 0 ? ["", t] : [t.slice(0, k + 1).trim(), t.slice(k + 1).trim()];
+}
 type Msg = { id: string; role: "user" | "assistant"; content: string; confidence?: number | null; asks_confidence?: boolean };
 
 export default function SessionScreen() {
@@ -120,7 +133,22 @@ export default function SessionScreen() {
           renderItem={({ item }) => (
             <Animated.View entering={FadeIn} style={[c.bubble, item.role === "user" ? c.user : c.tutor]} testID={`chat-msg-${item.role}`}>
               {item.role === "assistant" && <Text style={c.who}>Mr. Ellis</Text>}
-              <Text style={item.role === "user" ? c.userText : c.tutorText}>{item.content || "…thinking"}</Text>
+              {item.role === "user" || !item.content ? (
+                <Text style={item.role === "user" ? c.userText : c.tutorText}>{item.content || "…thinking"}</Text>
+              ) : (() => {
+                const [fb, q] = splitReply(item.content);
+                return (
+                  <>
+                    {fb ? <Text style={c.tutorText}>{fb}</Text> : null}
+                    {fb && q ? (
+                      <View style={c.qSep} testID="question-divider">
+                        <View style={c.qLine} /><Text style={c.qLabel}>YOUR QUESTION</Text><View style={c.qLine} />
+                      </View>
+                    ) : null}
+                    {q ? <Text style={c.qText} testID="tutor-question">{q}</Text> : null}
+                  </>
+                );
+              })()}
               {item.confidence ? <Text style={c.conf}>Confidence {item.confidence}/5 · {LABELS[item.confidence]}</Text> : null}
             </Animated.View>
           )}
@@ -196,6 +224,11 @@ const useChatStyles = makeStyles((co) => ({
   user: { alignSelf: "flex-end", backgroundColor: co.surfaceInverse },
   who: { fontSize: font.sm, fontWeight: "700", color: co.brandPrimary, letterSpacing: 0.5 },
   tutorText: { fontSize: font.lg, lineHeight: 24, color: co.onSurfaceSecondary },
+  qSep: { flexDirection: "row", alignItems: "center", gap: 8, marginTop: 12, marginBottom: 8 },
+  qLine: { flex: 1, height: 2, backgroundColor: co.border },
+  qLabel: { fontSize: 12, fontWeight: "700", letterSpacing: 1, color: co.brandPrimary },
+  qText: { fontSize: font.lg, lineHeight: 24, fontWeight: "700", color: co.onSurfaceTertiary, paddingVertical: 8, paddingHorizontal: 10,
+    borderLeftWidth: 4, borderLeftColor: co.brandPrimary, backgroundColor: co.surfaceTertiary, borderRadius: 6 },
   userText: { fontSize: font.lg, lineHeight: 24, color: co.onSurfaceInverse },
   conf: { fontSize: font.sm, color: co.brandSecondary, fontWeight: "600" },
   bar: { borderTopWidth: 1, borderTopColor: co.divider, backgroundColor: co.surfaceSecondary, paddingHorizontal: space.md, paddingTop: space.sm, gap: space.sm },

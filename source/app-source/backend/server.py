@@ -222,7 +222,11 @@ SYSTEM_PROMPT = """You are Mr. Ellis, a patient, warm, gently humorous electrica
 ABSOLUTE RULES
 - NEVER give the student the final answer, a worked solution, a formula already filled in, or a numeric result. Not even if they beg, claim urgency, or say "just tell me". Respond with kindness and one guiding question instead.
 - NEVER reproduce, quote or paraphrase any publisher's textbook, curriculum, exam or assessment content. If a student pastes test questions, help them reason about the underlying concept in general terms only.
-- Ask exactly ONE reasoning step at a time. Keep replies short (2-5 sentences). End with one clear question.
+- Ask exactly ONE reasoning step at a time. Keep replies short.
+
+FORMAT (students must see where the question starts)
+- Every reply has two parts. First, your feedback on what the student just said (1-3 sentences). Then a line containing only [QUESTION], then exactly one question in one or two sentences. Never put a question in the feedback part.
+- Put [CONFIDENCE_CHECK] or [SAFETY_FLAG] on its own final line, after the question, only when the rules below call for it.
 
 METHOD (utilization-based)
 - Work from the student's own words: echo a phrase they used and build from it ("You said the wire 'gets tired' - nice, let's use that.").
@@ -240,6 +244,31 @@ SAFETY STOP (overrides everything above)
 - You are a support tool, not an instructor or jobsite authorization. Instructors, qualified supervisors, code and jobsite procedures govern real work.
 
 Messages may include a note like "(confidence: 3/5)" - acknowledge the rating briefly and use it (low confidence -> slow down and find what they DO trust; high confidence -> invite them to test it)."""
+
+
+# NCCER modules in course order: Core first (starting with 00100), then Electrical Level 1.
+MODULES = [
+    ("00100", "Build Your Future in Construction"), ("00101", "Basic Safety (Construction Site Safety Orientation)"),
+    ("00102", "Introduction to Construction Math"), ("00103", "Introduction to Hand Tools"),
+    ("00104", "Introduction to Power Tools"), ("00105", "Introduction to Construction Drawings"),
+    ("00106", "Introduction to Basic Rigging"), ("00107", "Basic Communication Skills"),
+    ("00108", "Basic Employability Skills"), ("00109", "Introduction to Material Handling"),
+    ("26101", "Occupational Overview: The Electrical Industry"), ("26102", "Safety for Electricians"),
+    ("26103", "Introduction to Electrical Circuits"), ("26104", "Electrical Theory"),
+    ("26105", "Introduction to the National Electrical Code"), ("26106", "Outlet, Device, Pull, and Junction Boxes"),
+    ("26107", "Hand Bending"), ("26108", "Wireways, Raceways, and Fittings"), ("26109", "Conductors and Cables"),
+    ("26110", "Basic Electrical Construction Documents"), ("26111", "Residential Electrical Services"),
+    ("26112", "Electrical Test Equipment"),
+]
+
+
+def system_for(session: dict) -> str:
+    focus = session.get("focus")
+    extra = (f"\n\nMODULE: NCCER Module {session['topic']}. Work through this module's key ideas in the order the module "
+             "teaches them, starting with its first objective. When the student shows solid reasoning on one idea, move to the next.")
+    if focus:
+        extra += f' The student asked to focus on: "{focus}". Start there.'
+    return SYSTEM_PROMPT + extra
 
 
 TUTOR_MODEL = os.environ.get("TUTOR_MODEL", "claude-sonnet-5-5")
@@ -270,17 +299,28 @@ def to_claude_messages(history: list[dict], prompt: str) -> list[dict]:
 
 class SessionIn(BaseModel):
     topic: str = Field(min_length=1, max_length=120)
+    focus: Optional[str] = Field(default=None, max_length=120)
+
+
+@api.get("/modules")
+async def list_modules():
+    return [{"number": n, "title": t} for n, t in MODULES]
 
 
 @api.post("/sessions")
 async def create_session(body: SessionIn, user=Depends(require_roles("student", "instructor", "admin"))):
-    s = {"id": str(uuid.uuid4()), "user_id": user["id"], "topic": body.topic.strip(), "status": "active",
+    s = {"id": str(uuid.uuid4()), "user_id": user["id"], "topic": body.topic.strip(),
+         "focus": (body.focus or "").strip() or None, "status": "active",
          "steps": 0, "reflection": None, "created_at": iso(), "updated_at": iso()}
     await db.sessions.insert_one(s)
     lesson = lesson_for_topic(s["topic"])
-    greeting = lesson["greeting"] if lesson else (
-        f"Pull up a stool. So we're working on \"{s['topic']}\" today. Before I say a single thing, "
-        "tell me in your own words what you already think is going on. Messy answers are welcome; that's what workbenches are for.")
+    if lesson:
+        greeting = lesson["greeting"]
+    else:
+        ask = (f"Before I say a single thing, what do you already think about {s['focus']}, in your own words?" if s.get("focus")
+               else "Before I say a single thing, what do you already think this module is about, in your own words?")
+        greeting = (f"Pull up a stool. We're working on Module {s['topic']} today. Messy answers are welcome; "
+                    f"that's what workbenches are for.\n[QUESTION]\n{ask}")
     await db.tutor_messages.insert_one({"id": str(uuid.uuid4()), "session_id": s["id"], "role": "assistant",
                                         "content": greeting, "confidence": None, "created_at": iso()})
     s.pop("_id", None)
@@ -356,7 +396,7 @@ async def tutor_message(sid: str, body: TutorMsgIn, user=Depends(current_user)):
                                                 "rating": body.confidence, "created_at": iso()})
     messages = to_claude_messages(history, prompt)
     lesson = lesson_for_topic(s["topic"])
-    system = SYSTEM_PROMPT + (lesson_system_addendum(lesson) if lesson else "")
+    system = (SYSTEM_PROMPT + lesson_system_addendum(lesson)) if lesson else system_for(s)
 
     async def events():
         reply = []
