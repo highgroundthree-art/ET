@@ -19,6 +19,21 @@ Scope: the handoff documents and the code-sheet script. The app's own code was n
 - Instructor login has no rules for password strength, recovery or a second sign-in step.
 - A lost or shared code has no replacement or shut-off process.
 
+## Status (December 15, 2026)
+
+Covered in the documents (the app itself still needs the changes):
+
+- Every item above now has a fix in `EMERGENT_FIX_PROMPT.md` (Part 1 or Part 2) and a pass/fail test in `docs/ACCEPTANCE_TEST_SCRIPTS.md`.
+- Dangerous electrical reasoning: twelve test cases (section B).
+- Transcript expiry: anonymous totals are kept separately (`docs/BACKEND_REPORTING_SPEC.md`).
+- Instructor sign-in rules and code disable/replace are specified.
+
+Still open:
+
+- The app source has not been exported from Emergent, so none of this can be checked in code yet.
+- The crisis response design still needs your approval before Emergent builds it.
+- Which AI service receives student messages, and its retention terms, is still unknown.
+
 ## When the app code is added
 
 This repository is public. Check for passwords, API keys, database addresses and student data before every push. Anything pushed once should be treated as exposed, even if deleted later.

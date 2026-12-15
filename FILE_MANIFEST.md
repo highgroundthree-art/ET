@@ -9,7 +9,7 @@
 - `SECURITY_EXCLUSIONS.md` — Sensitive information deliberately excluded.
 
 - `REVIEW.md` — Design review: holes, risks, and suggested fixes.
-- `EMERGENT_FIX_PROMPT.md` — Instructions to paste into Emergent.
+- `EMERGENT_FIX_PROMPT.md` — Two-part instructions to paste into Emergent (blockers, then data, instructor tools and safety).
 - `.gitignore` — Keeps secrets and generated codes out of Git.
 
 ## Documents
@@ -22,6 +22,7 @@
 - `docs/FERPA_PRIVACY_SAFEGUARDS.md` — Data-minimization and student-privacy rules.
 - `docs/BUG_AND_STRESS_TEST_PLAN.md` — Four-day quality-assurance plan and bug-report format.
 - `docs/OPEN_TASKS.md` — Prioritized incomplete work.
+- `docs/ACCEPTANCE_TEST_SCRIPTS.md` — Pass/fail test conversations for the answer rule, safety stops, privacy, access, and scrolling.
 - `docs/ET_Anonymous_Pilot_Identifiers_36.docx` — Printable two-page Word document containing 36 testing codes.
 
 ## Data

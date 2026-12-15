@@ -11,7 +11,15 @@
 - Build and test the instructor dashboard.
 - Add bug reporting.
 - Add short-term transcript deletion.
-- Run simulated end-to-end tests.
+- Run simulated end-to-end tests using `docs/ACCEPTANCE_TEST_SCRIPTS.md`.
+- Generate new pilot codes privately; reject every code in this public repository.
+- Rate-limit code attempts and cap messages per code per day.
+- Add code disable and replacement for lost or shared codes.
+- Add the dangerous-electrical-action safety stop and session flags.
+- Get approval for, then build, the crisis response (self-harm, threats, injury).
+- Keep anonymous session totals before transcripts expire.
+- Set instructor sign-in rules (strong password, lockout, reset, second step).
+- Confirm which AI service receives student messages and its retention terms; tell EVIT administration.
 - Publish and test the production web address.
 
 ## Priority 1 — Required during pilot
