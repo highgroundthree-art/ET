@@ -17,7 +17,7 @@ export default function TabsLayout() {
       <NativeTabs tintColor={colors.brandPrimary}>
         <NativeTabs.Trigger name="index"><NativeTabs.Trigger.Icon sf="bolt.fill" /><NativeTabs.Trigger.Label>Tutor</NativeTabs.Trigger.Label></NativeTabs.Trigger>
         <NativeTabs.Trigger name="progress"><NativeTabs.Trigger.Icon sf="chart.bar.fill" /><NativeTabs.Trigger.Label>{staff ? "Dashboard" : "Progress"}</NativeTabs.Trigger.Label></NativeTabs.Trigger>
-        <NativeTabs.Trigger name="inbox"><NativeTabs.Trigger.Icon sf="tray.fill" /><NativeTabs.Trigger.Label>Inbox</NativeTabs.Trigger.Label></NativeTabs.Trigger>
+        {staff && <NativeTabs.Trigger name="inbox"><NativeTabs.Trigger.Icon sf="tray.fill" /><NativeTabs.Trigger.Label>Inbox</NativeTabs.Trigger.Label></NativeTabs.Trigger>}
         <NativeTabs.Trigger name="more"><NativeTabs.Trigger.Icon sf="ellipsis.circle.fill" /><NativeTabs.Trigger.Label>More</NativeTabs.Trigger.Label></NativeTabs.Trigger>
       </NativeTabs>
     );
@@ -36,7 +36,7 @@ export default function TabsLayout() {
     }}>
       <Tabs.Screen name="index" options={{ title: "Tutor", tabBarIcon: icon("flash"), tabBarButtonTestID: "tab-tutor" } as any} />
       <Tabs.Screen name="progress" options={{ title: staff ? "Dashboard" : "Progress", tabBarIcon: icon("bar-chart"), tabBarButtonTestID: "tab-progress" } as any} />
-      <Tabs.Screen name="inbox" options={{ title: "Inbox", tabBarIcon: icon("file-tray"), tabBarButtonTestID: "tab-inbox" } as any} />
+      <Tabs.Screen name="inbox" options={{ title: "Inbox", href: staff ? undefined : null, tabBarIcon: icon("file-tray"), tabBarButtonTestID: "tab-inbox" } as any} />
       <Tabs.Screen name="more" options={{ title: "More", tabBarIcon: icon("ellipsis-horizontal-circle"), tabBarButtonTestID: "tab-more" } as any} />
     </Tabs>
   );

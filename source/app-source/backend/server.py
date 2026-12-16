@@ -356,6 +356,22 @@ def to_claude_messages(history: list[dict], prompt: str) -> list[dict]:
     return msgs
 
 
+# Strip obvious personal information before anything is stored or sent to the model. This cannot catch
+# every case (a bare name, for one), so students are still told not to type personal details.
+PII_PATTERNS = [
+    (re.compile(r"[\w.+-]+@[\w-]+(\.[\w-]+)+"), "[email removed]"),
+    (re.compile(r"(?<![\w.])(\+?1[ .-]?)?(\(\d{3}\) ?|\d{3}[ .-])\d{3}[ .-]\d{4}(?!\d)"), "[phone removed]"),
+    (re.compile(r"(?<!\d)\d{3}-\d{2}-\d{4}(?!\d)"), "[ID number removed]"),
+    (re.compile(r"(?i)\b(my name is|my name's) +(?!(?:on|in|not|the|a|an|at|off)\b)[a-z'-]+( +[A-Z][a-z'-]+)?"), r"\1 [name removed]"),
+]
+
+
+def redact(text: str) -> str:
+    for pattern, replacement in PII_PATTERNS:
+        text = pattern.sub(replacement, text)
+    return text
+
+
 class SessionIn(BaseModel):
     topic: str = Field(min_length=1, max_length=120)
     focus: Optional[str] = Field(default=None, max_length=120)
@@ -368,8 +384,8 @@ async def list_modules():
 
 @api.post("/sessions")
 async def create_session(body: SessionIn, user=Depends(require_roles("student", "instructor", "admin"))):
-    s = {"id": str(uuid.uuid4()), "user_id": user["id"], "topic": body.topic.strip(),
-         "focus": (body.focus or "").strip() or None, "status": "active",
+    s = {"id": str(uuid.uuid4()), "user_id": user["id"], "topic": redact(body.topic.strip()),
+         "focus": redact((body.focus or "").strip()) or None, "status": "active",
          "steps": 0, "reflection": None, "created_at": iso(), "updated_at": iso()}
     await db.sessions.insert_one(s)
     lesson = lesson_for_topic(s["topic"])
@@ -450,7 +466,7 @@ async def tutor_message(sid: str, body: TutorMsgIn, user=Depends(current_user)):
         raise HTTPException(429, "Mr. Ellis is resting for today. Please try again tomorrow.")
     hist = await db.tutor_messages.find({"session_id": sid}, {"_id": 0}).sort("created_at", 1).to_list(1000)
     history = [{"role": m["role"], "content": m["content"]} for m in hist]
-    text = body.text.strip()
+    text = redact(body.text.strip())
     prompt = f"{text}\n\n(confidence: {body.confidence}/5)" if body.confidence else text
     await db.tutor_messages.insert_one({"id": str(uuid.uuid4()), "session_id": sid, "role": "user", "content": text,
                                         "user_id": user["id"], "confidence": body.confidence, "created_at": iso()})
@@ -507,7 +523,7 @@ class ReflectIn(BaseModel):
 @api.post("/sessions/{sid}/complete")
 async def complete_session(sid: str, body: ReflectIn, user=Depends(current_user)):
     await own_session(sid, user)
-    await db.sessions.update_one({"id": sid}, {"$set": {"status": "completed", "reflection": body.reflection,
+    await db.sessions.update_one({"id": sid}, {"$set": {"status": "completed", "reflection": redact(body.reflection),
                                                         "self_trust": body.self_trust, "completed_at": iso(), "updated_at": iso()}})
     if not user.get("privacy", DEFAULT_PRIVACY).get("save_transcripts", True):
         await db.tutor_messages.delete_many({"session_id": sid})
@@ -575,7 +591,7 @@ def thread_key(a: str, b: str) -> str:
 
 
 @api.get("/contacts")
-async def contacts(user=Depends(current_user)):
+async def contacts(user=Depends(require_roles("instructor", "admin"))):
     q = {"role": {"$in": ["instructor", "admin"]}} if user["role"] == "student" else \
         {"id": {"$ne": user["id"]}, "anonymous": {"$ne": True}}
     users = await db.users.find(q, {"_id": 0, "password_hash": 0}).to_list(500)
@@ -583,7 +599,7 @@ async def contacts(user=Depends(current_user)):
 
 
 @api.get("/messages/threads")
-async def threads(user=Depends(current_user)):
+async def threads(user=Depends(require_roles("instructor", "admin"))):
     msgs = await db.messages.find({"participants": user["id"]}, {"_id": 0}).sort("created_at", -1).to_list(1000)
     seen, out = set(), []
     for m in msgs:
@@ -599,7 +615,7 @@ async def threads(user=Depends(current_user)):
 
 
 @api.get("/messages/{other_id}")
-async def get_thread(other_id: str, user=Depends(current_user)):
+async def get_thread(other_id: str, user=Depends(require_roles("instructor", "admin"))):
     key = thread_key(user["id"], other_id)
     await db.messages.update_many({"thread_key": key, "to_id": user["id"]}, {"$set": {"read": True}})
     other = await db.users.find_one({"id": other_id}, {"_id": 0, "name": 1, "role": 1})
@@ -613,7 +629,7 @@ class MessageIn(BaseModel):
 
 
 @api.post("/messages")
-async def send_message(body: MessageIn, user=Depends(current_user)):
+async def send_message(body: MessageIn, user=Depends(require_roles("instructor", "admin"))):
     to = await db.users.find_one({"id": body.to_id}, {"_id": 0})
     if not to:
         raise HTTPException(404, "Recipient not found")
@@ -631,12 +647,12 @@ async def send_message(body: MessageIn, user=Depends(current_user)):
 
 # ---------------- Bookings ----------------
 @api.get("/instructors")
-async def instructors(user=Depends(current_user)):
+async def instructors(user=Depends(require_roles("instructor", "admin"))):
     return await db.users.find({"role": "instructor"}, {"_id": 0, "id": 1, "name": 1, "program": 1}).to_list(100)
 
 
 @api.get("/bookings/slots")
-async def slots(instructor_id: str, date: str, user=Depends(current_user)):
+async def slots(instructor_id: str, date: str, user=Depends(require_roles("instructor", "admin"))):
     try:
         day = datetime.fromisoformat(date).date()
     except ValueError:
@@ -661,7 +677,7 @@ class BookingIn(BaseModel):
 
 
 @api.post("/bookings")
-async def create_booking(body: BookingIn, user=Depends(current_user)):
+async def create_booking(body: BookingIn, user=Depends(require_roles("instructor", "admin"))):
     inst = await db.users.find_one({"id": body.instructor_id, "role": "instructor"}, {"_id": 0})
     if not inst:
         raise HTTPException(404, "Instructor not found")
@@ -680,13 +696,13 @@ async def create_booking(body: BookingIn, user=Depends(current_user)):
 
 
 @api.get("/bookings")
-async def my_bookings(user=Depends(current_user)):
+async def my_bookings(user=Depends(require_roles("instructor", "admin"))):
     q = {"$or": [{"student_id": user["id"]}, {"instructor_id": user["id"]}]}
     return await db.bookings.find(q, {"_id": 0}).sort("start", 1).to_list(200)
 
 
 @api.post("/bookings/{bid}/cancel")
-async def cancel_booking(bid: str, user=Depends(current_user)):
+async def cancel_booking(bid: str, user=Depends(require_roles("instructor", "admin"))):
     res = await db.bookings.update_one({"id": bid, "$or": [{"student_id": user["id"]}, {"instructor_id": user["id"]}]},
                                        {"$set": {"status": "cancelled"}})
     if not res.matched_count:
@@ -859,7 +875,9 @@ payments.notify = notify
 payments.register_routes()
 
 app.include_router(api)
-app.include_router(payments.router)
+# The shop is off unless explicitly enabled: students must never be offered a purchase.
+if os.environ.get("ENABLE_SHOP") == "true":
+    app.include_router(payments.router)
 app.add_middleware(CORSMiddleware, allow_credentials=True, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
 logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(name)s - %(levelname)s - %(message)s')
 
@@ -867,7 +885,8 @@ logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(name)s - %(level
 @app.on_event("startup")
 async def startup():
     await ensure_ready()
-    await payments.sync_catalog_on_startup()
+    if os.environ.get("ENABLE_SHOP") == "true":
+        await payments.sync_catalog_on_startup()
 
 
 @app.on_event("shutdown")
