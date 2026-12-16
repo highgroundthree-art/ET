@@ -11,6 +11,7 @@ import { Button, Card, Empty, Field, Ionicons, Sheet, font, space, useStyles } f
 
 // NCCER modules in course order. The backend keeps the same list (GET /api/modules).
 const MODULES: { group: string; items: [string, string][] }[] = [
+  { group: "Start here", items: [["Start", "Warm-up: how you read and learn"]] },
   { group: "Core Curriculum", items: [
     ["00100", "Build Your Future in Construction"], ["00101", "Basic Safety (Construction Site Safety Orientation)"],
     ["00102", "Introduction to Construction Math"], ["00103", "Introduction to Hand Tools"], ["00104", "Introduction to Power Tools"],
@@ -25,10 +26,12 @@ const MODULES: { group: string; items: [string, string][] }[] = [
   { group: "Class discussions", items: [["Talk", "Battle of Midway"]] },
 ];
 const ALL = MODULES.flatMap((g) => g.items);
-const COURSE = MODULES.filter((g) => g.group !== "Class discussions").flatMap((g) => g.items);
+const COURSE = MODULES.filter((g) => g.group !== "Class discussions" && g.group !== "Start here").flatMap((g) => g.items);
 const label = (m: [string, string]) => (/^\d+$/.test(m[0]) ? `${m[0]} ${m[1]}` : m[1]);
 // Suggest the module after the most recent one; start at 00100 for a new student.
 const nextModule = (sessions: any[]) => {
+  // New students start with the warm-up interview (blueprint 9.1), then 00100.
+  if (!sessions.some((x) => /^warm-up/i.test(x.topic || "") && x.steps > 0) && !sessions.some((x) => /^\d{5} /.test(x.topic || ""))) return "Start";
   const recent = sessions.find((x) => /^\d{5} /.test(x.topic || ""));
   const last = recent ? COURSE.findIndex((m) => recent.topic.startsWith(m[0])) : -1;
   return COURSE[last >= 0 && last + 1 < COURSE.length ? last + 1 : 0][0];

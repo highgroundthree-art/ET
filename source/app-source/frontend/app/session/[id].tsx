@@ -70,12 +70,17 @@ export default function SessionScreen() {
   const send = (body: string, confidence?: number) => {
     setErr(""); setStreaming(true); setLastSend({ text: body, confidence });
     const replyId = `a-${Date.now()}`;
+    let raw = "";
     replyToReveal.current = replyId;
     atBottom.current = true; userScrolled.current = false; setShowLatest(false);
     setMsgs((m) => [...m, { id: `u-${Date.now()}`, role: "user", content: body, confidence }, { id: replyId, role: "assistant", content: "" }]);
     setText("");
     streamPost(`/sessions/${id}/message`, { text: body, confidence }, {
-      onDelta: (d) => setMsgs((m) => m.map((x) => (x.id === replyId ? { ...x, content: (x.content + d).replace("[CONFIDENCE_CHECK]", "") } : x))),
+      onDelta: (d) => {
+        raw += d; // keep the raw stream so hidden tokens are stripped from the whole reply, not delta by delta
+        const shown = raw.replace(/\[PROFILE[\s\S]*$/, "").replace(/\[CONFIDENCE_CHECK\]|\[SAFETY_FLAG\]/g, "");
+        setMsgs((m) => m.map((x) => (x.id === replyId ? { ...x, content: shown } : x)));
+      },
       onDone: (e) => {
         setMsgs((m) => m.map((x) => (x.id === replyId ? { ...x, content: e.content } : x)));
         setAskConf(!!e.asks_confidence); setStreaming(false); setLastSend(null);

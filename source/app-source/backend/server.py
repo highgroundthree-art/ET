@@ -82,7 +82,8 @@ def make_token(uid: str) -> str:
 
 
 def public_user(u: dict) -> dict:
-    return {k: u.get(k) for k in ("id", "email", "name", "role", "program", "privacy", "onboarded", "created_at")}
+    return {**{k: u.get(k) for k in ("id", "email", "name", "role", "program", "privacy", "onboarded", "created_at")},
+            "warmup_done": bool(u.get("warmup_done_at"))}
 
 
 async def current_user(request: Request) -> dict:
@@ -262,13 +263,71 @@ MODULES = [
 ]
 
 
-def system_for(session: dict) -> str:
+WARMUP_TOPIC = "Warm-up: how you read and learn"
+
+# Blueprint 9.1: a short, respectful first conversation that explores vocabulary, comprehension and how the
+# student likes things explained, without labeling anyone by grade level. The result is a private profile.
+INTAKE_PROMPT = """WARM-UP INTERVIEW (this session replaces normal tutoring)
+This is the student's first conversation with you. It is NOT a test: no scores, no grades, no right or wrong. Its purpose is to learn how this student reads, which words they already own, and how they like things explained, so later sessions fit them. Keep the same two-part format and ask ONE question at a time. Never define or correct anything during the warm-up; if they don't know something, say that's completely fine and move on.
+Your opening message already asked question 1. Continue in order, about six questions total:
+1. What got them interested in the electrical trade, or anything they've already done with tools, wiring or fixing things.
+2. Show a short passage you write yourself (3 to 4 sentences about a common jobsite safety idea, with two or three trade words in it), then ask them to tell it back in their own words.
+3. Ask what ONE trade word means to them in their own words (choose from: circuit, voltage, conductor, insulator, load, ground). Then, in the next turn, ask about one more word from the list.
+4. Ask how they like new things explained: a real example, step by step, comparing it to something they know, picturing it, or trying it hands-on.
+5. Ask what they usually do when they are not sure of an answer.
+Also notice, without mentioning it, how they write: sentence length, word choice, and whether they asked what a word meant.
+After their answer to question 5, reply with a short, warm thank-you that names one specific strength you noticed, says they can start Module 00100 next, and has NO question and no [QUESTION] line. Never tell them a reading level, a grade, or a label. Then add, on its own final line, the token [PROFILE] followed by one line of JSON with these keys: "reading" (one of "plain", "standard", "technical"), "words_they_own" (array), "words_to_build" (array), "explain_with" (short phrase), "when_unsure" (short phrase), "notes" (one short sentence for future tutoring). Use only what you observed."""
+
+
+def is_warmup(session: dict) -> bool:
+    return (session.get("topic") or "").lower().startswith("warm-up")
+
+
+def profile_text(profile: Optional[dict]) -> str:
+    if not profile:
+        return ""
+    return ("\n\nLEARNER PROFILE (from this student's warm-up; private to you, never mention it or call it a level): "
+            + json.dumps(profile)[:1500]
+            + '. Match your wording to it: if reading is "plain", use short sentences and everyday words and give a plain '
+              'meaning the first time you use a trade word; if "technical", trade language is fine. Lean on the way they like '
+              "things explained, and work words_to_build in naturally. Never lower the reasoning standard, only the wording.")
+
+
+def system_for(session: dict, profile: Optional[dict] = None) -> str:
+    if is_warmup(session):
+        return SYSTEM_PROMPT + "\n\n" + INTAKE_PROMPT
     focus = session.get("focus")
-    extra = (f"\n\nMODULE: NCCER Module {session['topic']}. Work through this module's key ideas in the order the module "
-             "teaches them, starting with its first objective. When the student shows solid reasoning on one idea, move to the next.")
+    extra = (f"\n\nMODULE: NCCER Module {session['topic']}. Open by finding out what the student already knows about this "
+             "module (blueprint 9.3: reassess at the start of each module). Then work through its key ideas in the order the "
+             "module teaches them, starting with its first objective. When the student shows solid reasoning on one idea, move to the next.")
     if focus:
         extra += f' The student asked to focus on: "{focus}". Start there.'
-    return SYSTEM_PROMPT + extra
+    return SYSTEM_PROMPT + extra + profile_text(profile)
+
+
+PROFILE_RE = re.compile(r"\[PROFILE\]\s*(\{.*\})", re.S)
+
+
+def pull_profile(text: str) -> tuple[str, Optional[dict]]:
+    """Split the hidden [PROFILE] JSON off a warm-up reply. Only known keys with short values are kept."""
+    m = PROFILE_RE.search(text)
+    clean = re.sub(r"\[PROFILE\][\s\S]*$", "", text).strip()
+    if not m:
+        return clean, None
+    try:
+        raw = json.loads(m.group(1))
+    except ValueError:
+        return clean, None
+    keep: dict = {}
+    for k in ("reading", "explain_with", "when_unsure", "notes"):
+        if isinstance(raw.get(k), str):
+            keep[k] = raw[k][:200]
+    for k in ("words_they_own", "words_to_build"):
+        if isinstance(raw.get(k), list):
+            keep[k] = [str(w)[:40] for w in raw[k][:12]]
+    if keep.get("reading") not in ("plain", "standard", "technical"):
+        keep.pop("reading", None)
+    return clean, keep or None
 
 
 TUTOR_MODEL = os.environ.get("TUTOR_MODEL", "claude-sonnet-5-5")
@@ -316,6 +375,10 @@ async def create_session(body: SessionIn, user=Depends(require_roles("student", 
     lesson = lesson_for_topic(s["topic"])
     if lesson:
         greeting = lesson["greeting"]
+    elif is_warmup(s):
+        greeting = ("Pull up a stool. Before we open a module, I'd like to get to know how you read and learn. This isn't a test: "
+                    "no grades and no wrong answers. It just helps me explain things your way.\n[QUESTION]\n"
+                    "What got you interested in the electrical trade, or what have you already done with tools, wiring or fixing things?")
     else:
         ask = (f"Before I say a single thing, what do you already think about {s['focus']}, in your own words?" if s.get("focus")
                else "Before I say a single thing, what do you already think this module is about, in your own words?")
@@ -396,7 +459,7 @@ async def tutor_message(sid: str, body: TutorMsgIn, user=Depends(current_user)):
                                                 "rating": body.confidence, "created_at": iso()})
     messages = to_claude_messages(history, prompt)
     lesson = lesson_for_topic(s["topic"])
-    system = (SYSTEM_PROMPT + lesson_system_addendum(lesson)) if lesson else system_for(s)
+    system = (SYSTEM_PROMPT + lesson_system_addendum(lesson)) if lesson else system_for(s, user.get("learner_profile"))
 
     async def events():
         reply = []
@@ -416,6 +479,10 @@ async def tutor_message(sid: str, body: TutorMsgIn, user=Depends(current_user)):
             ask_conf = "[CONFIDENCE_CHECK]" in full
             safety = "[SAFETY_FLAG]" in full
             full = full.replace("[CONFIDENCE_CHECK]", "").replace("[SAFETY_FLAG]", "").strip()
+            full, prof = pull_profile(full)
+            if prof and is_warmup(s):
+                # Stored on the anonymous device account only; never shown to staff as an individual record.
+                await db.users.update_one({"id": user["id"]}, {"$set": {"learner_profile": prof, "warmup_done_at": iso()}})
             flags = (["safety"] if safety else []) + (["possible_answer_leak"] if looks_like_answer_leak(full) else [])
             await db.tutor_messages.insert_one({"id": str(uuid.uuid4()), "session_id": sid, "role": "assistant",
                                                 "content": full, "confidence": None, "asks_confidence": ask_conf,
@@ -423,7 +490,7 @@ async def tutor_message(sid: str, body: TutorMsgIn, user=Depends(current_user)):
             if flags:
                 await db.sessions.update_one({"id": sid}, {"$addToSet": {"flags": {"$each": flags}}})
             await db.sessions.update_one({"id": sid}, {"$inc": {"steps": 1}, "$set": {"updated_at": iso()}})
-            yield f"data: {json.dumps({'done': True, 'asks_confidence': ask_conf, 'content': full})}\n\n"
+            yield f"data: {json.dumps({'done': True, 'asks_confidence': ask_conf, 'content': full, 'warmup_done': bool(prof and is_warmup(s))})}\n\n"
         except Exception as e:
             logger.exception("tutor stream failed")
             yield f"data: {json.dumps({'error': 'Mr. Ellis lost his train of thought. Please retry.'})}\n\n"
@@ -719,7 +786,7 @@ async def admin_insights(days: int = 14, user=Depends(require_roles("instructor"
 
 @api.get("/admin/users")
 async def admin_users(user=Depends(require_roles("admin"))):
-    return await db.users.find({}, {"_id": 0, "password_hash": 0}).sort("created_at", -1).to_list(2000)
+    return await db.users.find({}, {"_id": 0, "password_hash": 0, "learner_profile": 0}).sort("created_at", -1).to_list(2000)
 
 
 class RoleIn(BaseModel):
