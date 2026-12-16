@@ -1,4 +1,4 @@
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { FlatList, Pressable, RefreshControl, ScrollView, Text, View } from "react-native";
 import { useFocusEffect, useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -50,10 +50,19 @@ export default function TutorHome() {
   const [mod, setMod] = useState("00100");
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
+  const [questions, setQuestions] = useState<string[]>([]);
   const bottomChrome = usesNativeTabs ? insets.bottom : 0;
 
   const load = async () => { try { setSessions(await api("/sessions")); } catch {} };
   useFocusEffect(useCallback(() => { load(); }, []));
+
+  useEffect(() => {
+    setQuestions([]);
+    if (!open) return;
+    let stale = false;
+    api(`/modules/${mod}/questions`).then((r) => { if (!stale) setQuestions(r.questions); }).catch(() => {});
+    return () => { stale = true; };
+  }, [open, mod]);
 
   const start = async (focus: string) => {
     const m = ALL.find((x) => x[0] === mod) || ALL[0];
@@ -105,7 +114,7 @@ export default function TutorHome() {
       <Sheet visible={open} onClose={() => setOpen(false)} testID="new-session-sheet">
         <Text style={s.h2}>Pick a module</Text>
         <Text style={s.muted}>Go in order, or jump straight to the module you're studying for.</Text>
-        <ScrollView style={{ maxHeight: 300 }} contentContainerStyle={{ gap: space.xs }}>
+        <ScrollView style={{ maxHeight: questions.length ? 160 : 300 }} contentContainerStyle={{ gap: space.xs }}>
           {MODULES.map((g) => (
             <View key={g.group} style={{ gap: space.xs }}>
               <Text style={[s.overline, { marginTop: space.sm }]}>{g.group}</Text>
@@ -120,7 +129,13 @@ export default function TutorHome() {
             </View>
           ))}
         </ScrollView>
-        <Field testID="session-topic-input" label="Anything specific in this module? (optional)" value={topic} onChangeText={setTopic} placeholder="e.g. a section you're stuck on" maxLength={120} />
+        {questions.map((q, i) => (
+          <Pressable key={q} testID={`starter-question-${i}`} disabled={busy} onPress={() => start(q)}
+            style={{ padding: space.md, borderRadius: 10, borderWidth: 1, borderColor: colors.brandPrimary }}>
+            <Text style={s.body}>{q}</Text>
+          </Pressable>
+        ))}
+        <Field testID="session-topic-input" label={questions.length ? "Anything else you want to ask about this module?" : "Anything specific in this module? (optional)"} value={topic} onChangeText={setTopic} placeholder="e.g. a section you're stuck on" maxLength={120} />
         {err ? <Text style={s.error}>{err}</Text> : null}
         <Button testID="session-create-button" title="Start module" loading={busy} onPress={() => start(topic)} icon="arrow-forward" />
       </Sheet>

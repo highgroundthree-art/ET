@@ -20,6 +20,7 @@ from pymongo import ASCENDING, DESCENDING, IndexModel
 from starlette.middleware.cors import CORSMiddleware
 
 from lessons import LESSONS, lesson_for_topic, lesson_system_addendum, public_lesson
+from starters import starters_for
 
 ROOT_DIR = Path(__file__).parent
 load_dotenv(ROOT_DIR / '.env')
@@ -374,12 +375,18 @@ def redact(text: str) -> str:
 
 class SessionIn(BaseModel):
     topic: str = Field(min_length=1, max_length=120)
-    focus: Optional[str] = Field(default=None, max_length=120)
+    focus: Optional[str] = Field(default=None, max_length=200)
 
 
 @api.get("/modules")
 async def list_modules():
     return [{"number": n, "title": t} for n, t in MODULES]
+
+
+@api.get("/modules/{number}/questions")
+async def module_questions(number: str, user=Depends(current_user)):
+    visits = await db.sessions.count_documents({"user_id": user["id"], "topic": {"$regex": f"^{re.escape(number)} "}})
+    return {"questions": starters_for(number, user.get("learner_profile"), visits)}
 
 
 @api.post("/sessions")
@@ -395,6 +402,9 @@ async def create_session(body: SessionIn, user=Depends(require_roles("student", 
         greeting = ("Pull up a stool. Before we open a module, I'd like to get to know how you read and learn. This isn't a test: "
                     "no grades and no wrong answers. It just helps me explain things your way.\n[QUESTION]\n"
                     "What got you interested in the electrical trade, or what have you already done with tools, wiring or fixing things?")
+    elif (s.get("focus") or "").endswith("?"):
+        greeting = (f"Pull up a stool. Good one to chew on. Messy answers are welcome.\n[QUESTION]\n"
+                    f"{s['focus']} Tell me what you think, in your own words.")
     else:
         ask = (f"Before I say a single thing, what do you already think about {s['focus']}, in your own words?" if s.get("focus")
                else "Before I say a single thing, what do you already think this module is about, in your own words?")
