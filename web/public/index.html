@@ -1,0 +1,226 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mr. Ellis tutor</title>
+<link rel="manifest" href="/manifest.webmanifest">
+<meta name="theme-color" content="#141517">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="icon" href="/icon-192.png">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#e9eaec,#141517);--card:light-dark(#fff,#1e2023);--ink:light-dark(#111,#eceef0);--mut:light-dark(#5b6067,#9aa0a7);--line:light-dark(#d3d5d9,#2c2f33);--acc:#ff4f00;--accInk:#fff;--me:light-dark(#111,#eceef0);--meInk:light-dark(#fff,#111);--warn:light-dark(#b42318,#ff7a6b)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 system-ui,sans-serif;overflow-x:clip;display:flex;flex-direction:column}
+header{display:flex;align-items:center;gap:12px;padding:12px 16px;border-bottom:1px solid var(--line);background:var(--card)}
+header h1{font-size:20px;font-weight:600;margin:0;line-height:1.1}
+header small{display:block;color:var(--mut);font-size:13px}
+.dial{width:36px;height:36px;flex:none}
+header .sp{flex:1}
+button{font:inherit;min-height:44px;padding:0 16px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer}
+button.pri{background:var(--acc);border-color:var(--acc);color:var(--accInk);font-weight:600}
+button:focus-visible,input:focus-visible,textarea:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+button:disabled{opacity:.45;cursor:default}
+main{flex:1;display:flex;flex-direction:column;min-height:0;max-width:820px;width:100%;margin:0 auto}
+#start{padding:28px 16px;display:grid;gap:16px}
+#start h2{font-size:clamp(32px,6vw,48px);line-height:1.05;margin:8px 0 0;font-weight:600}
+#start p{margin:0;color:var(--mut);max-width:60ch}
+.scale{height:10px;border-radius:5px;background:linear-gradient(90deg,var(--line) 0 70%,var(--acc) 70% 72%,var(--line) 72%);margin:6px 0 4px}
+label{font-weight:500;font-size:15px}
+input,textarea{font:inherit;font-size:16px;width:100%;padding:12px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink)}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chips button{min-height:38px;font-size:14px}
+.note{font-size:13px;color:var(--mut)}
+.mods{display:grid;gap:6px}
+.mods h3{margin:10px 0 2px;font-size:14px;letter-spacing:.04em;text-transform:uppercase;color:var(--mut)}
+.mods button{display:flex;gap:10px;align-items:baseline;text-align:left;width:100%;min-height:44px;padding:8px 12px;font-size:15px}
+.mods button code{font:600 13px ui-monospace,Menlo,monospace;color:var(--acc);min-width:44px}
+.mods button.on{border-color:var(--acc);box-shadow:inset 3px 0 0 var(--acc)}
+.fb{display:block}
+.qsep{display:flex;align-items:center;gap:8px;margin:12px 0 8px;font-size:12px;font-weight:600;letter-spacing:.05em;text-transform:uppercase;color:var(--acc)}
+.qsep::before,.qsep::after{content:"";flex:1;border-top:2px solid var(--line)}
+.q{display:block;padding:10px 12px;border-left:4px solid var(--acc);background:var(--bg);border-radius:6px;font-weight:600}
+#chat{display:none;flex:1;flex-direction:column;min-height:0}
+#log{flex:1;overflow-y:auto;padding:16px;display:flex;flex-direction:column;gap:12px}
+.msg{max-width:88%;padding:12px 14px;border-radius:14px;white-space:pre-wrap;overflow-wrap:anywhere}
+.t{background:var(--card);border:1px solid var(--line);align-self:flex-start}
+.t b{display:block;font-size:13px;color:var(--acc);font-weight:600;margin-bottom:2px}
+.u{background:var(--me);color:var(--meInk);align-self:flex-end}
+.u i{display:block;font-style:normal;font-size:13px;opacity:.75;margin-top:4px}
+.stop{border:2px solid var(--warn)}
+.stop b{color:var(--warn)}
+#latest{display:none;align-self:flex-end;margin:4px 12px 4px 0;min-height:28px;padding:2px 12px;border-radius:999px;font-size:13px;font-weight:600;color:var(--mut);background:var(--card);border:1px solid var(--line)}
+#bar{border-top:1px solid var(--line);background:var(--card);padding:10px 12px calc(10px + env(safe-area-inset-bottom));display:grid;gap:8px}
+#conf{display:none;gap:6px;align-items:center;flex-wrap:wrap}
+#conf span{font-size:14px;color:var(--mut);width:100%}
+#conf button{min-width:44px;padding:0 10px}
+#conf button.on{background:var(--acc);border-color:var(--acc);color:#fff}
+.row{display:flex;gap:8px;align-items:flex-end}
+.row textarea{resize:none;max-height:160px}
+#err{color:var(--warn);font-size:14px;display:none}
+dialog{border:1px solid var(--line);border-radius:14px;background:var(--card);color:var(--ink);max-width:min(520px,94vw);padding:20px}
+dialog::backdrop{background:rgb(0 0 0/.45)}
+dialog h3{margin:0 0 8px;font-size:22px}
+#sum{white-space:pre-wrap;background:var(--bg);padding:12px;border-radius:10px;font-size:14px}
+@media(prefers-reduced-motion:no-preference){.msg{animation:in .2s ease-out}@keyframes in{from{opacity:0;transform:translateY(4px)}}}
+</style>
+</head>
+<body>
+<header>
+<svg class="dial" viewBox="0 0 36 36" aria-hidden="true"><circle cx="18" cy="18" r="16" fill="none" stroke="currentColor" stroke-width="2"/><path d="M18 18 L28 9" stroke="#ff4f00" stroke-width="3" stroke-linecap="round"/><circle cx="18" cy="18" r="3" fill="currentColor"/></svg>
+<div><h1>Mr. Ellis</h1><small id="sub">Reasoning tutor · one step at a time</small></div>
+<div class="sp"></div>
+<button id="report" type="button">Report</button>
+<button id="wrap" hidden>Wrap up</button>
+</header>
+<main>
+<section id="start">
+<div class="scale" aria-hidden="true"></div>
+<h2>Pull up a stool. What are we working on?</h2>
+<p>Mr. Ellis won't hand you answers. He'll ask one question at a time so you can work it out yourself. No sign-up and no names: please don't type your name or any personal information.</p>
+<label for="code">Your testing code</label>
+<input id="code" maxlength="20" autocomplete="off" autocapitalize="characters" placeholder="ET-XXXXXX">
+<label>New here? Start with the warm-up. Then go in order, or jump straight to the module you're studying.</label>
+<div class="mods" id="mods"></div>
+<label for="topic">Anything specific in this module? (optional)</label>
+<input id="topic" maxlength="120" placeholder="e.g. a section you're stuck on, or leave blank">
+<button class="pri" id="go">Start module</button>
+<p class="note" id="avail">Mr. Ellis is an AI, not a person. <a href="/privacy.html">Privacy</a>. It's a practice tool: your instructor, code and jobsite rules govern real work.</p>
+</section>
+<section id="chat">
+<div id="log" aria-live="polite"></div>
+<button id="latest" aria-label="Jump to the latest message">↓ Latest</button>
+<div id="bar">
+<div id="conf"><span>1. Tap how sure you are. 2. Type your answer below (optional). 3. Press Send.</span></div>
+<div id="err" role="alert"></div>
+<div class="row">
+<textarea id="txt" rows="2" maxlength="4000" placeholder="Explain it in your own words…"></textarea>
+<button class="pri" id="send" aria-label="Send">Send</button>
+</div>
+</div>
+</section>
+</main>
+<dialog id="dlg">
+<h3>Wrap up</h3>
+<div id="dlgBody">
+<label for="refl">What did you notice? What would you tell your future self?</label>
+<textarea id="refl" rows="3" maxlength="2000"></textarea>
+<p style="margin:12px 0 6px">How much do you trust your own reasoning now? (1 to 5)</p>
+<div class="chips" id="trust"></div>
+<div class="row" style="margin-top:16px;justify-content:flex-end"><button id="cancel">Keep going</button><button class="pri" id="done">Finish</button></div>
+</div>
+<div id="dlgSum" hidden>
+<p class="note">Anonymous session summary. If your instructor asks, copy it and paste it where they tell you.</p>
+<div id="sum"></div>
+<div class="row" style="margin-top:12px;justify-content:flex-end"><button id="copy">Copy summary</button><button id="newS">Pick another module</button><button class="pri" id="nextM">Next module</button></div>
+</div>
+</dialog>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const CAP=150;
+const MODS=[['Start here',[['WARM','Warm-up: how you read and learn (about 5 minutes)']]],['Core Curriculum',[['00100','Build Your Future in Construction'],['00101','Basic Safety (Construction Site Safety Orientation)'],['00102','Introduction to Construction Math'],['00103','Introduction to Hand Tools'],['00104','Introduction to Power Tools'],['00105','Introduction to Construction Drawings'],['00106','Introduction to Basic Rigging'],['00107','Basic Communication Skills'],['00108','Basic Employability Skills'],['00109','Introduction to Material Handling']]],
+['Electrical Level 1',[['26101','Occupational Overview: The Electrical Industry'],['26102','Safety for Electricians'],['26103','Introduction to Electrical Circuits'],['26104','Electrical Theory'],['26105','Introduction to the National Electrical Code'],['26106','Outlet, Device, Pull, and Junction Boxes'],['26107','Hand Bending'],['26108','Wireways, Raceways, and Fittings'],['26109','Conductors and Cables'],['26110','Basic Electrical Construction Documents'],['26111','Residential Electrical Services'],['26112','Electrical Test Equipment']]]];
+const ALL=MODS.flatMap(g=>g[1]);let mod=ALL[0];
+const profile=()=>{try{return JSON.parse(localStorage.getItem('etprofile')||'null')}catch{return null}};
+const LEAK=[/\b(you('| a)re|that('| i)s|yes,? (that'?s|it'?s)) (absolutely |exactly |totally )?(right|correct)\b/i,/\bthe (correct |right |final )?answer is\b/i,/\b(correct|right) (answer|choice|option) is\b/i];
+let focus='', msgs=[], topic='', rating=0, askConf=false, busy=false, atBottom=true, steps=0, ratings=[], flags=new Set(), trust=0;
+const log=$('log');
+try{$('code').value=localStorage.getItem('etcode')||''}catch{}
+const code=()=>$('code').value.trim().toUpperCase();
+$('report').onclick=async()=>{const note=prompt('What went wrong? Do not include your name.');if(!note)return;
+  try{const r=await fetch('/api/report',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({code:code(),module:mod[0],note})});alert(r.ok?'Sent. Also tell your instructor if it was serious.':'Could not send. Tell your instructor.')}catch{alert('Could not send. Tell your instructor.')}};
+$('mods').innerHTML=MODS.map(([g,l])=>'<h3>'+g+'</h3>'+l.map(([n,t])=>`<button type="button" data-n="${n}"><code>${n==='WARM'?'Start':n}</code><span>${t}</span></button>`).join('')).join('');
+function pick(n){mod=ALL.find(m=>m[0]===n)||ALL[0];[...$('mods').querySelectorAll('button')].forEach(b=>b.classList.toggle('on',b.dataset.n===mod[0]))}
+pick(profile()?'00100':'WARM');
+$('mods').onclick=e=>{const b=e.target.closest('button');if(b){pick(b.dataset.n);$('topic').scrollIntoView({block:'center',behavior:'smooth'})}};
+$('trust').innerHTML=[1,2,3,4,5].map(n=>`<button type="button" data-n="${n}">${n}</button>`).join('');
+$('trust').onclick=e=>{const n=+e.target.dataset.n;if(!n)return;trust=n;[...$('trust').children].forEach(b=>b.classList.toggle('on',+b.dataset.n===n));[...$('trust').children].forEach(b=>b.style.background=b.classList.contains('on')?'var(--acc)':'')};
+$('conf').insertAdjacentHTML('beforeend',[1,2,3,4,5].map(n=>`<button type="button" data-n="${n}">${n}</button>`).join(''));
+$('conf').onclick=e=>{const n=+e.target.dataset.n;if(!n)return;rating=n;[...$('conf').querySelectorAll('button')].forEach(b=>b.classList.toggle('on',+b.dataset.n===n))};
+const today=()=>{const d=new Date();return d.getFullYear()+'-'+(d.getMonth()+1)+'-'+d.getDate()};
+function used(){try{const o=JSON.parse(localStorage.getItem('etcap')||'{}');return o.d===today()?o.n:0}catch{return 0}}
+function bump(){try{localStorage.setItem('etcap',JSON.stringify({d:today(),n:used()+1}))}catch{}}
+function err(t){$('err').textContent=t||'';$('err').style.display=t?'block':'none'}
+function split(t){const m=t.split(/\n?\s*\[QUESTION\]\s*\n?/);if(m.length>1)return [m[0].trim(),m.slice(1).join(' ').trim()];
+  const i=t.lastIndexOf('?');if(i<0)return [t,''];const head=t.slice(0,i+1);const k=Math.max(head.lastIndexOf('. '),head.lastIndexOf('! '),head.lastIndexOf('\n'));
+  return k<0?['',t.trim()]:[t.slice(0,k+1).trim(),t.slice(k+1).trim()]}
+function paint(span,t){const [f,q]=split(t);span.textContent='';
+  if(f){const a=document.createElement('span');a.className='fb';a.textContent=f;span.append(a)}
+  if(q){if(f){const h=document.createElement('span');h.className='qsep';h.textContent='Your question';span.append(h)}const b=document.createElement('span');b.className='q';b.textContent=q;span.append(b)}
+  if(!f&&!q)span.textContent=t}
+function bubble(role,text,extra){const d=document.createElement('div');d.className='msg '+(role==='u'?'u':'t');if(role==='t'){const b=document.createElement('b');b.textContent='Mr. Ellis';d.append(b)}const s=document.createElement('span');s.textContent=text;d.append(s);if(extra){const i=document.createElement('i');i.textContent=extra;d.append(i)}log.append(d);return d}
+let userMoved=false;['wheel','touchmove'].forEach(ev=>log.addEventListener(ev,()=>{userMoved=true},{passive:true}));
+log.addEventListener('scroll',()=>{atBottom=log.scrollHeight-log.scrollTop-log.clientHeight<48;if(atBottom){userMoved=false;$('latest').style.display='none'}});
+$('latest').onclick=()=>{atBottom=true;userMoved=false;log.scrollTo({top:log.scrollHeight,behavior:'smooth'});$('latest').style.display='none'};
+function follow(){if(atBottom)log.scrollTop=log.scrollHeight;else if(userMoved)$('latest').style.display='block'}
+function setConf(on){askConf=on;rating=0;$('txt').placeholder=on?'Type your answer here, then press Send…':'Explain it in your own words…';$('conf').style.display=on?'flex':'none';[...$('conf').querySelectorAll('button')].forEach(b=>b.classList.remove('on'))}
+async function ask(){
+  busy=true;$('send').disabled=true;err('');
+  const node=bubble('t','…thinking');const span=node.querySelector('span');let revealed=false;
+  follow();
+  const clean=t=>t.replace(/\[PROFILE[\s\S]*$/,'').replace(/\[CONFIDENCE_CHECK\]|\[SAFETY_FLAG\]/g,'').replace(/\[QUESTI?O?N?\]?$/,'').replace(/\[P?R?O?F?I?L?E?$/,'').trim();
+  try{
+    const res=await fetch('/api/chat',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({code:code(),module:mod[0],focus,profile:profile(),messages:msgs.slice(-40)})});
+    if(!res.ok)throw {code:res.status};
+    const rd=res.body.getReader(),dec=new TextDecoder();let acc='';
+    for(;;){const {done,value}=await rd.read();if(done)break;acc+=dec.decode(value,{stream:true});
+      const c=clean(acc);if(c)paint(span,c);
+      if(!revealed&&c){revealed=true;if(atBottom){log.scrollTop=node.offsetTop-12;atBottom=false}}else if(!atBottom&&userMoved)$('latest').style.display='block'}
+    if(!acc)throw {code:502};
+    const r={text:acc};
+    const full=r.text||'';const safety=full.includes('[SAFETY_FLAG]');const conf=full.includes('[CONFIDENCE_CHECK]');
+    const text=clean(full)||"Let's slow down. What part of this can you explain in your own words?";
+    paint(span,text);msgs.push({role:'assistant',content:text});steps++;
+    const pm=full.match(/\[PROFILE\]\s*(\{[\s\S]*\})/);
+    if(pm){try{localStorage.setItem('etprofile',JSON.stringify(JSON.parse(pm[1])))}catch{}
+      const d=document.createElement('div');d.className='msg t';d.innerHTML='<b>Warm-up done</b><span>Mr. Ellis will use this to explain things your way. Nothing here is a grade.</span>';
+      const go=document.createElement('button');go.className='pri';go.style.marginTop='10px';go.textContent='Start Module 00100';go.onclick=()=>{pick('00100');$('topic').value='';$('go').click()};
+      d.append(go);log.append(d);$('bar').style.display='none';follow()}
+    if(safety){node.classList.add('stop');flags.add('safety')}
+    if(LEAK.some(p=>p.test(text)))flags.add('possible answer given');
+    setConf(conf);
+  }catch(e){node.remove();
+    err(e&&e.code===401?'That testing code was not accepted. Reload and check it.':e&&e.code===429?'Too many messages right now. Wait a minute and try again.':'Mr. Ellis lost his train of thought. Try sending again.');
+    if(!msgs.length){$('chat').style.display='none';$('start').style.display='grid';$('wrap').hidden=true;$('avail').textContent=$('err').textContent}
+    if(msgs.length&&msgs[msgs.length-1].role==='user'){$('txt').value=msgs.pop().content.replace(/\n\n\(confidence: \d\/5\)$/,'')}}
+  busy=false;$('send').disabled=false;
+}
+async function send(){
+  let t=$('txt').value.trim();if(busy)return;
+  if(askConf&&!rating){err('Tap 1 to 5 to rate how sure you are first.');return}
+  if(!t){if(askConf&&rating)t='(No extra words. Here is my confidence rating.)';else return}
+  if(used()>=CAP){err("You've reached today's message limit. Take a break and come back tomorrow.");return}
+  const c=askConf?rating:0;if(c)ratings.push(c);
+  msgs.push({role:'user',content:c?t+'\n\n(confidence: '+c+'/5)':t});bump();
+  bubble('u',t,c?'Confidence '+c+'/5':'');$('txt').value='';setConf(false);atBottom=true;userMoved=false;$('latest').style.display='none';follow();
+  await ask();
+}
+$('send').onclick=send;
+$('txt').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey&&matchMedia('(pointer:fine)').matches){e.preventDefault();send()}});
+$('go').onclick=async()=>{
+  focus=$('topic').value.trim();topic=mod[0]==='WARM'?'Warm-up':mod[0]+' '+mod[1];
+  if(!code()){$('avail').textContent='Type your testing code first.';$('code').focus();return}
+  try{localStorage.setItem('etcode',code())}catch{}
+  msgs=[];steps=0;ratings=[];flags=new Set();log.textContent='';$('bar').style.display='';
+  $('start').style.display='none';$('chat').style.display='flex';$('wrap').hidden=false;$('sub').textContent=mod[0]==='WARM'?'Warm-up':'Module '+topic;
+  await ask();$('txt').focus();
+};
+$('wrap').onclick=()=>{$('dlgBody').hidden=false;$('dlgSum').hidden=true;$('dlg').showModal()};
+$('cancel').onclick=()=>$('dlg').close();
+$('done').onclick=()=>{
+  const avg=ratings.length?(ratings.reduce((a,b)=>a+b,0)/ratings.length).toFixed(1):'none';
+  $('sum').textContent=['Module: '+topic,'Focus: '+(focus||'whole module'),'Tutor steps: '+steps,'Confidence ratings: '+(ratings.join(', ')||'none')+' (avg '+avg+')','Self-trust at the end: '+(trust||'not rated')+'/5',flags.size?'Flags: '+[...flags].join(', '):'','Reflection: '+($('refl').value.trim()||'(none)')].filter(Boolean).join('\n');
+  $('dlgBody').hidden=true;$('dlgSum').hidden=false;const nx=ALL[ALL.indexOf(mod)+1];$('nextM').hidden=!nx;if(nx)$('nextM').textContent='Next: '+nx[0];
+};
+$('copy').onclick=async()=>{try{await navigator.clipboard.writeText($('sum').textContent);$('copy').textContent='Copied'}catch{$('copy').textContent='Select the text to copy'}};
+function resetDlg(){$('dlg').close();$('refl').value='';trust=0;[...$('trust').children].forEach(b=>{b.classList.remove('on');b.style.background=''})}
+$('nextM').onclick=()=>{const i=ALL.indexOf(mod);resetDlg();pick((ALL[i+1]||ALL[0])[0]);$('topic').value='';$('go').click()};
+$('newS').onclick=()=>{$('dlg').close();$('chat').style.display='none';$('start').style.display='grid';$('wrap').hidden=true;$('sub').textContent='Reasoning tutor · one step at a time';$('topic').value='';$('refl').value='';trust=0;[...$('trust').children].forEach(b=>{b.classList.remove('on');b.style.background=''})};
+}
+</script>
+</body>
+</html>
