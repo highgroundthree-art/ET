@@ -25,7 +25,8 @@ The package does include:
 
 - This repository is public. The codes in `data/`, `docs/` and `images/` are samples only. Generate new ones for students.
 - Read `REVIEW.md` (known holes and risks).
-- Paste `EMERGENT_FIX_PROMPT.md` into Emergent to fix scrolling and related problems.
+- Paste `EMERGENT_FIX_PROMPT.md` into Emergent, Part 1 first, to fix scrolling and related problems.
+- Test the app with `docs/ACCEPTANCE_TEST_SCRIPTS.md` before students use it.
 
 ## Start here
 

@@ -43,6 +43,18 @@
 - Timestamp.
 - Resolution status.
 
+### Pilot codes
+- Code, issued time, issued by, status (active, disabled, replaced), replaced-by code.
+- Codes are generated privately and never committed to Git. Codes in this public repository are samples and must be rejected.
+
+### Session flags
+- Session ID, flag type (safety stop, crisis, privacy disclosure, possible answer leak, conduct), timestamp, reviewed by, resolution.
+
+### Anonymous session summaries
+- Kept after transcripts expire so pilot results survive.
+- Pilot group, date, confidence rating(s), number of ET prompts, duration, completed or not, flag types.
+- No message text and no ET code.
+
 ### Audit events
 
 - Instructor/admin access.
@@ -66,6 +78,12 @@ The instructor should be able to view:
 - Potential ET answer-rule violations.
 - Response-time and error-rate trends.
 
+## Limits and sign-in
+- Server accepts only issued, active codes.
+- Failed code attempts are rate-limited per device and network.
+- Messages per code per day are capped; no AI call is made past the cap.
+- Instructor accounts: password of 12+ characters, lockout after repeated failures, reset that does not reveal whether an account exists, second sign-in step where available.
+
 ## Access control
 
 - Students see only their own sessions.
@@ -76,5 +94,5 @@ The instructor should be able to view:
 
 ## Retention
 
-Pilot transcripts should automatically expire after seven days unless an authorized instructor deliberately preserves an anonymous example. Deletion must remove the corresponding session, messages, confidence events, and bug-report links according to the approved retention policy.
+Pilot transcripts should automatically expire after seven days unless an authorized instructor deliberately preserves an anonymous example. Deletion must remove the corresponding session, messages, confidence events, and bug-report links according to the approved retention policy. Before deletion, the session is added to the anonymous session summaries so pilot totals are not lost.
 
