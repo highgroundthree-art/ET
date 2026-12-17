@@ -36,10 +36,11 @@
 ## Source
 
 - `source/supporting-tools/build_et_identifiers.py` — Python source used to generate the Word identifier sheet.
-- `source/app-source/README_MISSING.md` — Explicit placeholder for the unavailable Emergent application source.
+- `source/app-source/` — The ET app copied from the Emergent project "Ellis Circuit": `backend/` (FastAPI, MongoDB, tutor prompt in `server.py`), `frontend/` (Expo / React Native), and `backend/.env.example` (variable names only).
 
 ## Setup
 
 - `setup/SETUP_INSTRUCTIONS.md` — Known setup and verification steps.
+- `setup/DEPLOY_VERCEL.md` — How to put ET online as one shareable link (Vercel, MongoDB Atlas, Claude API key).
 - `setup/EMERGENT_EXPORT_AND_GITHUB.md` — Procedure for completing the technical export and GitHub transfer.
 

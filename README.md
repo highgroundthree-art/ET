@@ -4,7 +4,7 @@ This package preserves the ET product definition, classroom-pilot materials, set
 
 ## Plain status
 
-This is a **partial technical handoff**, not a complete copy of the running application.
+This is a **partial technical handoff**. The app source is now in `source/app-source/` (copied from the Emergent project "Ellis Circuit" on December 15, 2026); the database, deployment settings and secrets are not included.
 
 The application itself was generated in Emergent. Its frontend source, backend source, dependency files, database schema, deployment configuration, and runtime assets were not exported into this workspace and therefore could not be placed in this ZIP. No attempt has been made to recreate or pretend that missing code is present.
 

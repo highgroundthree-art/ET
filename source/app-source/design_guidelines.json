@@ -1,0 +1,148 @@
+{
+  "app_name": "Mr. Ellis, CTE",
+  "personality": "1 iOS-Native Clean",
+  "personality_one_liner": "A calm, highly readable workshop environment that blends structured industrial restraint with elegant, patient minimalism.",
+  "color": {
+    "surface": "#F5F5F4",
+    "onSurface": "#1C1917",
+    "surfaceSecondary": "#FFFFFF",
+    "onSurfaceSecondary": "#1C1917",
+    "surfaceTertiary": "#E7E5E4",
+    "onSurfaceTertiary": "#292524",
+    "surfaceInverse": "#292524",
+    "onSurfaceInverse": "#FAFAF9",
+    "muted": "#78716C",
+    "brand": "#B45309",
+    "onBrand": "#FFFFFF",
+    "brandPrimary": "#B45309",
+    "onBrandPrimary": "#FFFFFF",
+    "brandSecondary": "#D97706",
+    "onBrandSecondary": "#FFFFFF",
+    "brandTertiary": "#FEF3C7",
+    "onBrandTertiary": "#92400E",
+    "success": "#15803D",
+    "onSuccess": "#FFFFFF",
+    "warning": "#A16207",
+    "onWarning": "#FFFFFF",
+    "error": "#B91C1C",
+    "onError": "#FFFFFF",
+    "info": "#0369A1",
+    "onInfo": "#FFFFFF",
+    "border": "#E7E5E4",
+    "borderStrong": "#D6D3D1",
+    "divider": "#E7E5E4"
+  },
+  "typography": {
+    "displayFontFamily": "Geist",
+    "textFontFamily": "Geist",
+    "scale": {
+      "sm": 12,
+      "base": 14,
+      "lg": 16,
+      "xl": 20,
+      "2xl": 24
+    }
+  },
+  "spacing": {
+    "rule": "Generous padding around content to reduce cognitive load. Use 16px (lg) margins for screens, and 12px (md) gaps between chat bubbles or cards.",
+    "xs": 4,
+    "sm": 8,
+    "md": 12,
+    "lg": 16,
+    "xl": 24,
+    "2xl": 32,
+    "3xl": 48
+  },
+  "radius_tokens": {
+    "sm": 6,
+    "md": 12,
+    "lg": 20,
+    "pill": 999
+  },
+  "shadow_tier": 1,
+  "navigation": "bottom_tabs",
+  "icon_set": "Phosphor",
+  "glassmorphism": {
+    "enabled": true,
+    "do's": [
+      "Use blur on sticky headers over scrolling chat content to maintain context.",
+      "Apply blur to the bottom tab bar when content scrolls behind it."
+    ],
+    "dont's": [
+      "Never blur chat bubbles or data cards.",
+      "Avoid glassmorphism on the confidence rating bottom sheet; keep it opaque and grounded."
+    ]
+  },
+  "platform_libraries": {
+    "glass": {
+      "ios": "expo-glass-effect",
+      "android": "expo-blur",
+      "low_end_android_fallback": "solid surfaceSecondary"
+    },
+    "image": "expo-image",
+    "blur": "expo-blur",
+    "bottom_sheet": "@gorhom/bottom-sheet",
+    "animation": "react-native-reanimated",
+    "gesture": "react-native-gesture-handler"
+  },
+  "screens": [
+    {
+      "name": "Onboarding",
+      "purpose": "Introduce the patient, workshop-style tutoring method and establish privacy and trust.",
+      "states": {
+        "loading": "Centered spinner on surface.",
+        "empty": "N/A",
+        "error": "Standard error toast."
+      },
+      "layout": "Full-bleed background image with top-to-bottom dark gradient scrim. Typography in the bottom 40% of the screen. Primary CTA sticky at the bottom with safe area padding."
+    },
+    {
+      "name": "Tutor Chat",
+      "purpose": "The core reasoning interface where students interact with Mr. Ellis one step at a time.",
+      "states": {
+        "loading": "Skeleton text bubbles.",
+        "empty": "Friendly welcome message from Mr. Ellis initiating the first step.",
+        "error": "Inline error message inside the chat stream with a 'Retry' button."
+      },
+      "layout": "Standard chat layout with a robust input toolbar. Mr. Ellis's bubbles use surfaceSecondary; student bubbles use surfaceInverse. When the student types an answer and hits send, a bottom sheet (or inline composite card) intercepts the action, asking for a 1-5 confidence rating (1: Guessing, 5: Certain) using a segmented control before committing the message."
+    },
+    {
+      "name": "Progress Dashboard",
+      "purpose": "Display aggregated session history, confidence trends, and skill retention without traditional grades.",
+      "states": {
+        "loading": "Skeleton cards for metrics.",
+        "empty": "Illustration of an empty workshop bench with a prompt to start a session.",
+        "error": "Readable error message with a Retry button."
+      },
+      "layout": "Single-column layout with generous vertical spacing. Use circular gauges or simple bar charts in brand colors (copper/amber) to visualize confidence vs. accuracy. Cards use surfaceSecondary with subtle shadow tier 1."
+    },
+    {
+      "name": "Locations Map",
+      "purpose": "Show approved program locations for pre-apprenticeship.",
+      "states": {
+        "loading": "Map skeleton or spinner.",
+        "empty": "No locations found nearby message.",
+        "error": "Failed to load map data, retry button."
+      },
+      "layout": "Full-screen map view on native with custom map pins in brandPrimary. Bottom sheet overlay for location details. On web, fallback to a clean list view of locations."
+    }
+  ],
+  "images": {
+    "onboarding_bg": {
+      "url": "https://images.pexels.com/photos/32702892/pexels-photo-32702892.jpeg?auto=compress&cs=tinysrgb&dpr=2&h=650&w=940",
+      "alt": "Moody black and white photo of an empty industrial space with large windows"
+    },
+    "empty_dashboard": {
+      "url": "https://images.pexels.com/photos/196644/pexels-photo-196644.jpeg?auto=compress&cs=tinysrgb&dpr=2&h=650&w=940",
+      "alt": "Close-up of a notebook with wireframe sketches on a wooden desk"
+    }
+  },
+  "instructions_to_main_agent": [
+    "Implement the 1-5 confidence rating as an intercepting bottom sheet or inline card that appears AFTER the user hits send on their chat message, but BEFORE the message is actually submitted to the AI.",
+    "Use categorical labels for the confidence rating (e.g., 1 - Guessing, 3 - Unsure, 5 - Certain) rather than raw percentages to avoid false precision.",
+    "Maintain a calm, industrial aesthetic by strictly adhering to the stone/graphite/copper color palette. Do not introduce blues or purples.",
+    "Ensure all text on top of the onboarding background image uses a vertical gradient scrim (transparent to ≥70% surfaceInverse) for WCAG AAA readability.",
+    "For the web version of the Locations Map, implement a responsive list fallback instead of forcing a complex map integration if it degrades performance.",
+    "Keep chat bubbles clean with 12px (md) border radius. Avoid overly playful chat tails; stick to minimal geometric shapes."
+  ]
+}
