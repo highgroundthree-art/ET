@@ -23,10 +23,9 @@ const MODULES: { group: string; items: [string, string][] }[] = [
     ["26106", "Outlet, Device, Pull, and Junction Boxes"], ["26107", "Hand Bending"], ["26108", "Wireways, Raceways, and Fittings"],
     ["26109", "Conductors and Cables"], ["26110", "Basic Electrical Construction Documents"], ["26111", "Residential Electrical Services"],
     ["26112", "Electrical Test Equipment"]] },
-  { group: "Class discussions", items: [["Talk", "Battle of Midway"]] },
 ];
 const ALL = MODULES.flatMap((g) => g.items);
-const COURSE = MODULES.filter((g) => g.group !== "Class discussions" && g.group !== "Start here").flatMap((g) => g.items);
+const COURSE = MODULES.filter((g) => g.group !== "Start here").flatMap((g) => g.items);
 const label = (m: [string, string]) => (/^\d+$/.test(m[0]) ? `${m[0]} ${m[1]}` : m[1]);
 // Suggest the module after the most recent one; start at 00100 for a new student.
 const nextModule = (sessions: any[]) => {

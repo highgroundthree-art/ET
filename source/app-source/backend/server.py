@@ -19,7 +19,6 @@ from pydantic import BaseModel, EmailStr, Field
 from pymongo import ASCENDING, DESCENDING, IndexModel
 from starlette.middleware.cors import CORSMiddleware
 
-from lessons import LESSONS, lesson_for_topic, lesson_system_addendum, public_lesson
 from starters import starters_for
 
 ROOT_DIR = Path(__file__).parent
@@ -395,10 +394,7 @@ async def create_session(body: SessionIn, user=Depends(require_roles("student", 
          "focus": redact((body.focus or "").strip()) or None, "status": "active",
          "steps": 0, "reflection": None, "created_at": iso(), "updated_at": iso()}
     await db.sessions.insert_one(s)
-    lesson = lesson_for_topic(s["topic"])
-    if lesson:
-        greeting = lesson["greeting"]
-    elif is_warmup(s):
+    if is_warmup(s):
         greeting = ("Pull up a stool. Before we open a module, I'd like to get to know how you read and learn. This isn't a test: "
                     "no grades and no wrong answers. It just helps me explain things your way.\n[QUESTION]\n"
                     "What got you interested in the electrical trade, or what have you already done with tools, wiring or fixing things?")
@@ -414,11 +410,6 @@ async def create_session(body: SessionIn, user=Depends(require_roles("student", 
                                         "content": greeting, "confidence": None, "created_at": iso()})
     s.pop("_id", None)
     return s
-
-
-@api.get("/lessons")
-async def list_lessons(user=Depends(current_user)):
-    return [public_lesson(x) for x in LESSONS]
 
 
 @api.get("/sessions")
@@ -484,8 +475,7 @@ async def tutor_message(sid: str, body: TutorMsgIn, user=Depends(current_user)):
         await db.confidence_ratings.insert_one({"id": str(uuid.uuid4()), "user_id": user["id"], "session_id": sid,
                                                 "rating": body.confidence, "created_at": iso()})
     messages = to_claude_messages(history, prompt)
-    lesson = lesson_for_topic(s["topic"])
-    system = (SYSTEM_PROMPT + lesson_system_addendum(lesson)) if lesson else system_for(s, user.get("learner_profile"))
+    system = system_for(s, user.get("learner_profile"))
 
     async def events():
         reply = []
