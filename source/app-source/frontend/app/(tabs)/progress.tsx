@@ -88,7 +88,19 @@ function StaffDashboard({ d }: { d: any }) {
         <Stat testID="admin-stat-confidence" label="Avg. starting confidence" value={d.avg_confidence} />
         <Stat testID="admin-stat-completion" label="Sessions finished" value={d.completion_rate == null ? null : `${Math.round(d.completion_rate * 100)}%`} />
         <Stat testID="admin-stat-safety" label="Safety stops" value={d.flagged_sessions?.safety ?? 0} />
+        <Stat testID="admin-stat-crisis" label="Crisis screens shown" value={d.flagged_sessions?.crisis ?? 0} />
       </View>
+      {d.recent_crisis?.length ? (
+        <View testID="crisis-alert" style={{ padding: space.md, borderRadius: radius.md, borderWidth: 2, borderColor: "#B3261E", backgroundColor: "#FDECEA", gap: space.xs }}>
+          <Text style={[s.h3, { color: "#B3261E" }]}>A student reached the crisis help screen</Text>
+          <Text style={[s.body, { color: "#410E0B" }]}>
+            {d.recent_crisis.length === 1 ? "Once" : `${d.recent_crisis.length} times`} in the last 24 hours, most recently at{" "}
+            {new Date(d.recent_crisis[0]).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}. Students are anonymous, so check in
+            with your class and follow the school's crisis procedure.
+          </Text>
+        </View>
+      ) : null}
+      {d.flagged_sessions?.conduct ? <Text style={s.muted}>{d.flagged_sessions.conduct} sessions were redirected for harassing language.</Text> : null}
       <Text style={s.muted}>Class-wide totals for the last {d.days} days. Students are anonymous: no names, emails or individual records.</Text>
       {d.flagged_sessions?.possible_answer_leak ? (
         <Text style={s.error}>{d.flagged_sessions.possible_answer_leak} replies may have given away an answer. Check the tutor prompt.</Text>

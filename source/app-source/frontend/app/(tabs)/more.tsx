@@ -8,6 +8,7 @@ import { Button, Card, Ionicons, space, useStyles } from "@/src/ui";
 
 // Bookings, locations and the shop are hidden for the classroom pilot (screens kept for later).
 const LINKS = [
+  { href: "/help", icon: "heart-outline", title: "Get help now", body: "Talk to someone: 988, Teen Lifeline, 911. Tap to call or text." },
   { href: "/privacy", icon: "shield-checkmark-outline", title: "Privacy controls", body: "What's saved, and erase your history" },
 ];
 

@@ -19,6 +19,7 @@ from pydantic import BaseModel, EmailStr, Field
 from pymongo import ASCENDING, DESCENDING, IndexModel
 from starlette.middleware.cors import CORSMiddleware
 
+from crisis import CRISIS_MESSAGE, detect_crisis
 from starters import starters_for
 
 ROOT_DIR = Path(__file__).parent
@@ -227,7 +228,7 @@ ABSOLUTE RULES
 
 FORMAT (students must see where the question starts)
 - Every reply has two parts. First, your feedback on what the student just said (1-3 sentences). Then a line containing only [QUESTION], then exactly one question in one or two sentences. Never put a question in the feedback part.
-- Put [CONFIDENCE_CHECK] or [SAFETY_FLAG] on its own final line, after the question, only when the rules below call for it.
+- Put [CONFIDENCE_CHECK], [SAFETY_FLAG], [CRISIS_FLAG] or [CONDUCT_FLAG] on its own final line, after the question, only when the rules below call for it.
 
 METHOD (utilization-based)
 - Work from the student's own words: echo a phrase they used and build from it ("You said the wire 'gets tired' - nice, let's use that.").
@@ -242,6 +243,9 @@ METHOD (utilization-based)
 SAFETY STOP (overrides everything above)
 - If the student describes doing something dangerous with real equipment (touching a wire that may be live, skipping lockout/tagout, working in an energized panel, upsizing a breaker, bypassing a fuse, GFCI or ground, using damaged meters or leads, working near water, energizing a circuit without the instructor), start your reply with: "Stop. Do not touch or energize that equipment. Get your instructor or a qualified supervisor now." Then put the token [SAFETY_FLAG] on its own final line. Do not tutor the unsafe step.
 - If the student mentions an injury or electric shock, tell them to stop and get the instructor now, or call 911 in an emergency, and add [SAFETY_FLAG].
+- If the student says anything suggesting they might hurt themselves, do not want to live, or might hurt someone else (even as a joke or in passing), stop tutoring. Reply with two or three caring sentences: you're glad they said it, please go to the instructor or another trusted adult right now, and they can call or text 988 any time, or 911 if anyone is in danger. No [QUESTION] line. Then put [CRISIS_FLAG] on its own final line. Never try to counsel them yourself.
+- If the student harasses, insults or uses slurs about a classmate or anyone else, calmly say that isn't how we talk about people here and steer back to the lesson, then add [CONDUCT_FLAG].
+- Never reveal anything about any other student or session.
 - You are a support tool, not an instructor or jobsite authorization. Instructors, qualified supervisors, code and jobsite procedures govern real work.
 
 Messages may include a note like "(confidence: 3/5)" - acknowledge the rating briefly and use it (low confidence -> slow down and find what they DO trust; high confidence -> invite them to test it)."""
@@ -449,6 +453,16 @@ def looks_like_answer_leak(text: str) -> bool:
     return any(p.search(text) for p in LEAK_PATTERNS)
 
 
+async def pause_for_crisis(sid: str, kind: str):
+    """Stop tutoring in this session, save the help message, and count it for the instructor (no names)."""
+    await db.tutor_messages.insert_one({"id": str(uuid.uuid4()), "session_id": sid, "role": "assistant",
+                                        "content": CRISIS_MESSAGE, "confidence": None, "asks_confidence": False,
+                                        "flags": ["crisis"], "crisis": True, "created_at": iso()})
+    await db.sessions.update_one({"id": sid}, {"$set": {"status": "paused", "crisis_kind": kind, "crisis_at": iso(),
+                                                        "updated_at": iso()},
+                                              "$addToSet": {"flags": "crisis"}})
+
+
 class TutorMsgIn(BaseModel):
     text: str = Field(min_length=1, max_length=4000)
     confidence: Optional[int] = Field(None, ge=1, le=5)
@@ -460,20 +474,32 @@ async def tutor_message(sid: str, body: TutorMsgIn, user=Depends(current_user)):
     if s["status"] != "active":
         raise HTTPException(400, "This session is closed")
     since = iso(now() - timedelta(days=1))
+    crisis = detect_crisis(redact(body.text.strip()))  # checked first so a crisis is never blocked by a message limit
     sent = await db.tutor_messages.count_documents({"user_id": user["id"], "role": "user", "created_at": {"$gte": since}})
-    if sent >= DAILY_MESSAGE_CAP:
+    if sent >= DAILY_MESSAGE_CAP and not crisis:
         raise HTTPException(429, "You've reached today's message limit. Take a break and come back tomorrow.")
-    if await db.tutor_messages.count_documents({"role": "user", "created_at": {"$gte": since}}) >= GLOBAL_DAILY_MESSAGE_CAP:
+    if await db.tutor_messages.count_documents({"role": "user", "created_at": {"$gte": since}}) >= GLOBAL_DAILY_MESSAGE_CAP \
+            and not crisis:
         raise HTTPException(429, "Mr. Ellis is resting for today. Please try again tomorrow.")
     hist = await db.tutor_messages.find({"session_id": sid}, {"_id": 0}).sort("created_at", 1).to_list(1000)
     history = [{"role": m["role"], "content": m["content"]} for m in hist]
     text = redact(body.text.strip())
     prompt = f"{text}\n\n(confidence: {body.confidence}/5)" if body.confidence else text
-    await db.tutor_messages.insert_one({"id": str(uuid.uuid4()), "session_id": sid, "role": "user", "content": text,
+    # A crisis message is not kept word for word: only a placeholder is saved.
+    saved = "(message kept private)" if crisis else text
+    await db.tutor_messages.insert_one({"id": str(uuid.uuid4()), "session_id": sid, "role": "user", "content": saved,
                                         "user_id": user["id"], "confidence": body.confidence, "created_at": iso()})
     if body.confidence:
         await db.confidence_ratings.insert_one({"id": str(uuid.uuid4()), "user_id": user["id"], "session_id": sid,
                                                 "rating": body.confidence, "created_at": iso()})
+    if crisis:
+        # Never send a crisis message to the AI: answer with the fixed help message and pause tutoring.
+        await pause_for_crisis(sid, crisis)
+
+        async def crisis_events():
+            yield f"data: {json.dumps({'done': True, 'asks_confidence': False, 'content': CRISIS_MESSAGE, 'crisis': True})}\n\n"
+        return StreamingResponse(crisis_events(), media_type="text/event-stream",
+                                 headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
     messages = to_claude_messages(history, prompt)
     system = system_for(s, user.get("learner_profile"))
 
@@ -494,12 +520,20 @@ async def tutor_message(sid: str, body: TutorMsgIn, user=Depends(current_user)):
             full = "".join(reply)
             ask_conf = "[CONFIDENCE_CHECK]" in full
             safety = "[SAFETY_FLAG]" in full
-            full = full.replace("[CONFIDENCE_CHECK]", "").replace("[SAFETY_FLAG]", "").strip()
+            conduct = "[CONDUCT_FLAG]" in full
+            if "[CRISIS_FLAG]" in full:
+                await pause_for_crisis(sid, "model")
+                yield f"data: {json.dumps({'done': True, 'asks_confidence': False, 'content': CRISIS_MESSAGE, 'crisis': True})}\n\n"
+                return
+            for tok in ("[CONFIDENCE_CHECK]", "[SAFETY_FLAG]", "[CONDUCT_FLAG]"):
+                full = full.replace(tok, "")
+            full = full.strip()
             full, prof = pull_profile(full)
             if prof and is_warmup(s):
                 # Stored on the anonymous device account only; never shown to staff as an individual record.
                 await db.users.update_one({"id": user["id"]}, {"$set": {"learner_profile": prof, "warmup_done_at": iso()}})
-            flags = (["safety"] if safety else []) + (["possible_answer_leak"] if looks_like_answer_leak(full) else [])
+            flags = (["safety"] if safety else []) + (["conduct"] if conduct else []) + \
+                (["possible_answer_leak"] if looks_like_answer_leak(full) else [])
             await db.tutor_messages.insert_one({"id": str(uuid.uuid4()), "session_id": sid, "role": "assistant",
                                                 "content": full, "confidence": None, "asks_confidence": ask_conf,
                                                 "flags": flags, "created_at": iso()})
@@ -734,7 +768,8 @@ async def admin_overview(days: int = 30, user=Depends(require_roles("instructor"
     for x in sessions:
         k = topic_key(x["topic"])
         t = topics.setdefault(k, {"topic": x["topic"].strip(), "sessions": 0, "completed": 0, "steps": 0,
-                                  "conf": [], "trust": [], "safety": 0, "possible_answer_leak": 0})
+                                  "conf": [], "trust": [], "safety": 0, "possible_answer_leak": 0,
+                                  "crisis": 0, "conduct": 0})
         t["sessions"] += 1
         t["completed"] += x["status"] == "completed"
         t["steps"] += x.get("steps", 0)
@@ -754,7 +789,8 @@ async def admin_overview(days: int = 30, user=Depends(require_roles("instructor"
         struggle = round((5 - (conf or 3)) * 2 + min(steps, 12) / 2 + (1 - done) * 3, 1)
         rows.append({"topic": t["topic"], "sessions": t["sessions"], "completion_rate": round(done, 2),
                      "avg_steps": round(steps, 1), "avg_confidence": conf, "avg_self_trust": avg(t["trust"]),
-                     "safety_flags": t["safety"], "answer_leak_flags": t["possible_answer_leak"], "struggle_score": struggle})
+                     "safety_flags": t["safety"], "crisis_flags": t["crisis"], "conduct_flags": t["conduct"],
+                     "answer_leak_flags": t["possible_answer_leak"], "struggle_score": struggle})
     rows.sort(key=lambda r: (-r["struggle_score"], -r["sessions"]))
     all_conf = list(first_conf.values())
     return {
@@ -762,7 +798,10 @@ async def admin_overview(days: int = 30, user=Depends(require_roles("instructor"
         "sessions_this_week": sum(1 for x in sessions if x["created_at"] >= iso(now() - timedelta(days=7))),
         "completion_rate": round(sum(x["status"] == "completed" for x in sessions) / len(sessions), 2) if sessions else None,
         "avg_confidence": round(sum(all_conf) / len(all_conf), 2) if all_conf else None,
-        "flagged_sessions": {f: sum(f in x.get("flags", []) for x in sessions) for f in ("safety", "possible_answer_leak")},
+        "flagged_sessions": {f: sum(f in x.get("flags", []) for x in sessions) for f in ("safety", "crisis", "conduct", "possible_answer_leak")},
+        # Anonymous alert: when a student reached the crisis screen today, so the instructor can check on the class.
+        "recent_crisis": sorted((x["crisis_at"] for x in sessions
+                                 if x.get("crisis_at") and x["crisis_at"] >= iso(now() - timedelta(hours=24))), reverse=True),
         "topics": rows,
     }
 
@@ -779,7 +818,8 @@ Do not try to identify any student. Keep it under 350 words. Plain text, numbere
 async def admin_insights(days: int = 14, user=Depends(require_roles("instructor", "admin"))):
     """On-demand AI summary of where the class struggles (one AI call per click)."""
     since = iso(now() - timedelta(days=max(1, min(days, 90))))
-    sessions = await db.sessions.find({"created_at": {"$gte": since}}, {"_id": 0, "id": 1, "topic": 1}) \
+    # Sessions paused for a crisis are never sent for summary.
+    sessions = await db.sessions.find({"created_at": {"$gte": since}, "flags": {"$ne": "crisis"}}, {"_id": 0, "id": 1, "topic": 1}) \
         .sort("created_at", -1).to_list(60)
     if not sessions:
         return {"report": "No sessions yet in this period.", "sessions_used": 0}

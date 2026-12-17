@@ -103,7 +103,7 @@ export default function TutorHome() {
                   <Text style={s.muted}>{item.steps} steps · {new Date(item.updated_at).toLocaleDateString()}</Text>
                 </View>
                 <View style={[s.pill, item.status === "completed" && { backgroundColor: colors.surfaceTertiary }]}>
-                  <Text style={[s.pillText, item.status === "completed" && { color: colors.onSurfaceTertiary }]}>{item.status === "completed" ? "Reflected" : "Active"}</Text>
+                  <Text style={[s.pillText, item.status === "completed" && { color: colors.onSurfaceTertiary }]}>{item.status === "completed" ? "Reflected" : item.status === "paused" ? "Paused" : "Active"}</Text>
                 </View>
               </View>
             </Card>

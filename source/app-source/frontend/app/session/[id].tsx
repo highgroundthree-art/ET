@@ -1,10 +1,11 @@
 import { useCallback, useRef, useState } from "react";
 import { FlatList, NativeScrollEvent, NativeSyntheticEvent, Pressable, Text, TextInput, View } from "react-native";
-import { useFocusEffect, useLocalSearchParams } from "expo-router";
+import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { KeyboardAvoidingView } from "react-native-keyboard-controller";
 import Animated, { FadeIn } from "react-native-reanimated";
 import { api, streamPost } from "@/src/api";
+import { HelpResources } from "@/src/components/HelpResources";
 import { makeStyles, useTheme } from "@/src/theme";
 import { Button, Field, Header, Ionicons, Loading, Sheet, font, radius, space, useStyles } from "@/src/ui";
 
@@ -26,6 +27,7 @@ type Msg = { id: string; role: "user" | "assistant"; content: string; confidence
 
 export default function SessionScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
+  const router = useRouter();
   const s = useStyles();
   const c = useChatStyles();
   const { colors } = useTheme();
@@ -78,12 +80,14 @@ export default function SessionScreen() {
     streamPost(`/sessions/${id}/message`, { text: body, confidence }, {
       onDelta: (d) => {
         raw += d; // keep the raw stream so hidden tokens are stripped from the whole reply, not delta by delta
-        const shown = raw.replace(/\[PROFILE[\s\S]*$/, "").replace(/\[CONFIDENCE_CHECK\]|\[SAFETY_FLAG\]/g, "");
+        const shown = raw.replace(/\[PROFILE[\s\S]*$/, "").replace(/\[CONFIDENCE_CHECK\]|\[SAFETY_FLAG\]|\[CONDUCT_FLAG\]|\[CRISIS_FLAG\]/g, "");
         setMsgs((m) => m.map((x) => (x.id === replyId ? { ...x, content: shown } : x)));
       },
       onDone: (e) => {
         setMsgs((m) => m.map((x) => (x.id === replyId ? { ...x, content: e.content } : x)));
         setAskConf(!!e.asks_confidence); setStreaming(false); setLastSend(null);
+        // Crisis: tutoring stops and the help lines take over the bottom of the screen.
+        if (e.crisis) setSession((x: any) => ({ ...x, status: "paused" }));
       },
       onError: (m) => { setErr(m); setStreaming(false); setMsgs((all) => all.filter((x) => x.id !== replyId || x.content)); },
     });
@@ -108,11 +112,19 @@ export default function SessionScreen() {
 
   if (!session) return <View style={s.screen}><Header title="Session" back />{err ? <Text style={[s.error, { padding: space.lg }]}>{err}</Text> : <Loading />}</View>;
   const closed = session.status === "completed";
+  const paused = session.status === "paused";
 
   return (
     <View style={s.screen} testID="tutor-session-screen">
-      <Header title={session.topic} subtitle={closed ? "Reflected · read only" : "One step at a time"} back
-        right={!closed ? <Pressable testID="session-reflect-button" onPress={() => setReflectOpen(true)} style={c.wrapBtn}><Text style={c.wrapText}>Wrap up</Text></Pressable> : undefined} />
+      <Header title={session.topic} subtitle={paused ? "Tutoring paused" : closed ? "Reflected · read only" : "One step at a time"} back
+        right={
+          <View style={{ flexDirection: "row", gap: space.xs }}>
+            <Pressable testID="session-help-button" onPress={() => router.push("/help")} style={c.wrapBtn} accessibilityLabel="Get help now">
+              <Ionicons name="heart-outline" size={18} color={colors.onBrandTertiary} />
+            </Pressable>
+            {!closed && !paused ? <Pressable testID="session-reflect-button" onPress={() => setReflectOpen(true)} style={c.wrapBtn}><Text style={c.wrapText}>Wrap up</Text></Pressable> : null}
+          </View>
+        } />
       <KeyboardAvoidingView behavior="padding" style={{ flex: 1 }}>
         <FlatList
           ref={list}
@@ -172,7 +184,17 @@ export default function SessionScreen() {
             <Text style={c.latestText}>↓ Latest</Text>
           </Pressable>
         )}
-        {closed ? (
+        {paused ? (
+          <View style={[c.closed, { paddingBottom: insets.bottom + space.md, maxHeight: "60%" }]} testID="crisis-help-panel">
+            <FlatList data={[0]} keyExtractor={() => "help"} renderItem={() => (
+              <View style={{ gap: space.md }}>
+                <Text style={s.h3}>Please talk to someone now</Text>
+                <HelpResources intro={false} />
+                <Text style={s.muted}>Tutoring in this session is paused. When you're ready, you can start a new topic from the Tutor tab.</Text>
+              </View>
+            )} />
+          </View>
+        ) : closed ? (
           <View style={[c.closed, { paddingBottom: insets.bottom + space.md }]}>
             <Text style={s.h3}>Your reflection</Text>
             <Text style={s.body} testID="session-reflection-text">{session.reflection}</Text>
